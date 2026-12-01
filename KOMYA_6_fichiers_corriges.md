@@ -2878,3 +2878,17 @@ export default function App() {
     </>
   );
 }
+===== FICHIER : src/theme.css =====
+/* Mode sombre global pour KOMYA */
+[data-theme="dark"] {
+  filter: invert(1) hue-rotate(180deg);
+  background-color: #121212 !important;
+}
+
+/* On remet les images et les vidéos à l'endroit pour ne pas les inverser */
+[data-theme="dark"] img, 
+[data-theme="dark"] video, 
+[data-theme="dark"] iframe,
+[data-theme="dark"] .logo {
+  filter: invert(1) hue-rotate(180deg);
+}
