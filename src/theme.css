@@ -1,9 +1,13 @@
-@media (prefers-color-scheme: dark) {
-  :root {
-    filter: invert(1) hue-rotate(180deg);
-    background-color: #121212 !important;
-  }
-  img, video, iframe, .logo {
-    filter: invert(1) hue-rotate(180deg);
-  }
+/* Mode sombre global pour KOMYA */
+[data-theme="dark"] {
+  filter: invert(1) hue-rotate(180deg);
+  background-color: #121212 !important;
+}
+
+/* On remet les images et les vidéos à l'endroit pour ne pas les inverser */
+[data-theme="dark"] img, 
+[data-theme="dark"] video, 
+[data-theme="dark"] iframe,
+[data-theme="dark"] .logo {
+  filter: invert(1) hue-rotate(180deg);
 }
