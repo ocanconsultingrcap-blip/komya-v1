@@ -3451,3 +3451,30 @@ export default function App() {
     </>
   );
 }
+===== FICHIER : index.html =====
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    
+    <!-- Titre et slogan -->
+    <title>KOMYA - Le réseau des entrepreneurs qui avancent.</title>
+    <meta name="description" content="Connecter · Partager · Développer" />
+    
+    <!-- Balises pour l'aperçu sur WhatsApp / Facebook / LinkedIn -->
+    <meta property="og:title" content="KOMYA - Le réseau des entrepreneurs qui avancent." />
+    <meta property="og:description" content="Connecter · Partager · Développer" />
+    <meta property="og:image" content="https://komya.netlify.app/icon-512.png" />
+    <meta property="og:url" content="https://komya.netlify.app/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    
+    <link rel="manifest" href="/manifest.webmanifest" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
