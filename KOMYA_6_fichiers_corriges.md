@@ -4092,3 +4092,13 @@ export default function App() {
     </>
   );
 }
+===== FICHIER : src/theme.css =====
+@media (prefers-color-scheme: dark) {
+  :root {
+    filter: invert(1) hue-rotate(180deg);
+    background-color: #121212 !important;
+  }
+  img, video, iframe, .logo {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
