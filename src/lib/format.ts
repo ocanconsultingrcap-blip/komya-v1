@@ -16,18 +16,12 @@ export const INTRO_CTXS = [
 ];
 
 export const GROUP_CATS = ['Général', 'Projets', 'Questions', 'Annonces'];
-export const CONTROL = ['Public', 'Privé'];
-export const DELIVERY = ['En ligne', 'Présentiel', 'Mixte'];
-export const KINDS = ['Formation', 'Outil', 'Service', 'Modèle'];
+export const CONTROL = ['Aucun contrôle', 'Profil examiné', 'Références vérifiées', 'Prestataire vérifié par KOMYA'];
+export const DELIVERY: Record<string, string> = { download: 'Fichier à télécharger', link: 'Lien d’accès', text: 'Contenu à lire dans KOMYA', session: 'Séances avec le prestataire', manual: 'Livraison convenue avec le prestataire' };
+export const KINDS: Record<string, string> = { formation: 'Formation', coaching: 'Coaching', conseil: 'Conseil', outil: 'Outil numérique', fichier: 'Fichier ou modèle', guide: 'Guide pratique', service: 'Service professionnel', autre: 'Autre' };
 export const RES_CATS = ['Business', 'Marketing', 'Finance', 'Juridique', 'Tech'];
 
-export const BADGES = [
-  { min: 0, label: 'Débutant' },
-  { min: 50, label: 'Apprenti' },
-  { min: 100, label: 'Confirmé' },
-  { min: 200, label: 'Expert' },
-  { min: 500, label: 'Maître' },
-];
+export const BADGES: Record<string, string> = { team: 'Équipe KOMYA', builder: 'Bâtisseur', actor: 'Acteur', inspiring: 'Inspirant', contributor: 'Contributeur', cash: 'Caisse tenue', useful: 'Partage utile', present: 'Répond présent', price: 'Prix clair' };
 
 export function stars(avg: number | null | undefined): string {
   if (avg === null || avg === undefined || isNaN(avg)) {
