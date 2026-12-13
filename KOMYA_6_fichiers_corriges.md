@@ -1848,64 +1848,6 @@ function ResourceCard({ r, fav, onFav, onOpen, onShare, KIND_LABEL, KIND_ICON }:
 }
 ```
 
-===== FICHIER : src/components/Attachments.tsx =====
-```
-import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
-
-type Attachment = { id: string; file_path: string; name: string; type: string; url: string };
-
-// Galerie d'images d'une publication : plusieurs images en grille,
-// plus l'image unique des anciennes publications (image_path).
-export default function Attachments({ postId, legacyPath }: { postId: string; legacyPath?: string | null }) {
-  const [files, setFiles] = useState<Attachment[]>([]);
-  const [legacy, setLegacy] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function load() {
-      const { data } = await supabase.from('post_attachments').select('*').eq('post_id', postId);
-      const list = (data ?? []) as (Attachment & { position?: number })[];
-      list.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-      const withUrls = list.map(f => ({ ...f, url: supabase.storage.from('post-media').getPublicUrl(f.file_path).data.publicUrl }));
-      setFiles(withUrls);
-      if (legacyPath) {
-        const url = supabase.storage.from('post-media').getPublicUrl(legacyPath).data.publicUrl;
-        setLegacy(url);
-      }
-    }
-    void load();
-  }, [postId, legacyPath]);
-
-  const images = files.filter(f => f.type.startsWith('image/'));
-  const docs = files.filter(f => !f.type.startsWith('image/'));
-  const allImages = legacy ? [{ id: 'legacy', url: legacy, name: 'image', type: 'image/' }, ...images] : images;
-  if (allImages.length === 0 && docs.length === 0) return null;
-
-  return (
-    <div style={{ marginTop: 8, marginBottom: 8 }}>
-      {allImages.length > 0 && (
-        <div style={{ display: 'grid', gap: 4, gridTemplateColumns: allImages.length === 1 ? '1fr' : '1fr 1fr', borderRadius: 8, overflow: 'hidden' }}>
-          {allImages.slice(0, 4).map((img, i) => (
-            <div key={img.id} style={{ position: 'relative', aspectRatio: allImages.length === 1 ? 'auto' : '1/1', maxHeight: allImages.length === 1 ? 400 : 'none' }}>
-              <img src={img.url} alt={img.name} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              {i === 3 && allImages.length > 4 && (
-                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 24, fontWeight: 'bold' }}>
-                  +{allImages.length - 4}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      {docs.map(f => (
-        <a key={f.id} href={f.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 12, backgroundColor: '#f3f4f6', borderRadius: 8, marginTop: 8, textDecoration: 'none', color: '#111827' }}>
-          📎 <span style={{ fontWeight: 'bold' }}>{f.name}</span>
-        </a>
-      ))}
-    </div>
-  );
-}
-```
 
 ===== FICHIER : src/components/Feed.tsx =====
 ```
@@ -2232,300 +2174,7 @@ where status = 'published' and ends_at is not null and ends_at < now();
 update public.resources set published = true where published is distinct from true;
 ```
 
-===== FICHIER : src/components/PostComposer.tsx =====
-```
-import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { MAX_FILE, MAX_FILES, MAX_LINKS, MAX_POST, compressImage, extOf, mimeOf, prettySize } from '../lib/image';
-import { POST_CATS } from '../lib/format';
 
-const FILE_EXTS = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv'];
-
-export default function PostComposer({ userId, networkId, onPosted }: { userId: string; networkId: string | null; onPosted: () => void }) {
-  const [draft, setDraft] = useState('');
-  const [category, setCategory] = useState(POST_CATS[0]);
-  const [files, setFiles] = useState<File[]>([]);
-  const [links, setLinks] = useState<string[]>([]);
-  const [linkInput, setLinkInput] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState(false);
-  const photoRef = useRef<HTMLInputElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  async function addPhotos(list: FileList | null) {
-    if (!list) return;
-    setError('');
-    for (const f of Array.from(list)) {
-      if (files.length >= MAX_FILES) { setError(`${MAX_FILES} fichiers au maximum par publication.`); break; }
-      if (!f.type.startsWith('image/')) { setError('Choisis une photo (JPG, PNG ou WebP).'); continue; }
-      try { const small = await compressImage(f); setFiles(prev => (prev.length < MAX_FILES ? [...prev, small] : prev)); }
-      catch (e) { setError(frError(e)); }
-    }
-    if (photoRef.current) photoRef.current.value = '';
-  }
-  function addFiles(list: FileList | null) {
-    if (!list) return;
-    setError('');
-    for (const f of Array.from(list)) {
-      if (files.length >= MAX_FILES) { setError(`${MAX_FILES} fichiers au maximum par publication.`); break; }
-      if (!FILE_EXTS.includes(extOf(f.name))) { setError('Formats acceptés : PDF, Word, Excel, PowerPoint, TXT, CSV.'); continue; }
-      if (f.size > MAX_FILE) { setError(`« ${f.name} » est trop lourd (${prettySize(f.size)}) : 1,5 Mo maximum par fichier.`); continue; }
-      setFiles(prev => (prev.length < MAX_FILES ? [...prev, f] : prev));
-    }
-    if (fileRef.current) fileRef.current.value = '';
-  }
-  function addLink() {
-    const u = linkInput.trim();
-    if (!u) return;
-    if (!/^https?:\/\/\S+$/i.test(u)) { setError('Le lien doit commencer par http:// ou https://'); return; }
-    if (links.length >= MAX_LINKS) { setError(`${MAX_LINKS} liens au maximum par publication.`); return; }
-    setLinks([...links, u]); setLinkInput(''); setError('');
-  }
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
-    if (!body || body.length > MAX_POST || busy) return;
-    setBusy(true); setError(''); setNotice('');
-    const { data, error: err } = await supabase.from('posts').insert({ body, author_id: userId, category, network_id: networkId }).select('id').single();
-    if (err || !data) { setBusy(false); setError(frError(err)); return; }
-    const postId = data.id as string;
-    const problems: string[] = [];
-    for (const f of files) {
-      const path = `${userId}/${postId}/${Math.random().toString(36).slice(2, 8)}-${f.name.replace(/[^\w.-]/g, '_')}`;
-      const up = await supabase.storage.from('post-media').upload(path, f, { contentType: mimeOf(f.name) ?? f.type });
-      if (up.error) { problems.push(`${f.name} : ${frError(up.error)}`); continue; }
-      const { error: aerr } = await supabase.from('post_attachments').insert({
-        post_id: postId, file_path: path, name: f.name,
-        type: mimeOf(f.name) ?? f.type, position: files.indexOf(f),
-      });
-      if (aerr) problems.push(`${f.name} : ${frError(aerr)}`);
-    }
-    for (const l of links) {
-      const { error: lerr } = await supabase.rpc('komya_add_post_link', { pid: postId, u: l });
-      if (lerr) problems.push(`${l} : ${frError(lerr)}`);
-    }
-    setBusy(false);
-    setDraft(''); setFiles([]); setLinks([]);
-    if (problems.length) setNotice(`Publication envoyée, mais certaines pièces jointes ont été refusées : ${problems.join(' ; ')}`);
-    onPosted();
-  }
-
-  const left = MAX_POST - draft.length;
-  return (
-    <>
-      <form className="card" onSubmit={e => void publish(e)}>
-        <textarea aria-label="Nouvelle publication" placeholder="Que souhaitez-vous partager ?" value={draft} maxLength={MAX_POST} onChange={e => setDraft(e.target.value)} />
-        <small role="status" style={{ color: left < 200 ? '#c0392b' : undefined }}>{draft.length} / 3 000 caractères</small>
-        <select aria-label="Catégorie" value={category} onChange={e => setCategory(e.target.value)}>{POST_CATS.map(c => <option key={c}>{c}</option>)}</select>
-        <div className="row">
-          <label className="filebtn">📷 Photo<input ref={photoRef} className="sr" type="file" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple onChange={e => void addPhotos(e.target.files)} /></label>
-          <label className="filebtn">📎 Fichier<input ref={fileRef} className="sr" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv" multiple onChange={e => addFiles(e.target.files)} /></label>
-        </div>
-        <small>Les photos sont réduites automatiquement. Fichiers : 1,5 Mo maximum chacun, {MAX_FILES} au maximum. Les vidéos ne sont pas acceptées.</small>
-        <div className="row">
-          <input aria-label="Lien" placeholder="Ajouter un lien (https://…)" value={linkInput} onChange={e => setLinkInput(e.target.value)} />
-          <button type="button" className="secondary" onClick={addLink}>Ajouter</button>
-        </div>
-        {files.map((f, i) => <p key={i}>{f.type.startsWith('image/') ? '🖼️' : '📎'} {f.name} <small>({prettySize(f.size)})</small> <button type="button" className="secondary" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Retirer</button></p>)}
-        {links.map((l, i) => <p key={l}>🔗 {l} <button type="button" className="secondary" onClick={() => setLinks(links.filter((_, j) => j !== i))}>Retirer</button></p>)}
-        <button disabled={!draft.trim() || busy}>{busy ? 'Publication en cours…' : 'Publier'}</button>
-      </form>
-      {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-    </>
-  );
-}
-```
-
-===== FICHIER : src/components/ProviderSpace.tsx =====
-```
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { DELIVERY, KINDS, RES_CATS, stars } from '../lib/format';
-import { MAX_FILE, extOf, mimeOf, prettySize } from '../lib/image';
-import Countdown from './Countdown';
-
-type Dash = { resources_published: number; resources_suspended: number; free_accesses: number; avg_rating: number | null; review_count: number };
-type MyRes = { id: string; title: string; kind: string; published: boolean; suspended_at: string | null; expires_at: string | null; file_path: string | null };
-const DURATIONS: [string, string][] = [['', 'Sans limite de temps'], ['1', 'Disparaît après 1 heure'], ['24', 'Disparaît après 24 heures'], ['72', 'Disparaît après 3 jours'], ['168', 'Disparaît après 7 jours'], ['720', 'Disparaît après 30 jours'], ['custom', 'Choisir une date et une heure']];
-type Stat = { resource_id: string; avg_rating: number | null; review_count: number; access_count: number };
-type Rev = { id: string; rating: number; comment: string | null; created_at: string; resources: { title: string } | null; profiles: { display_name: string } | null };
-type Case = { id: string; reason: string; details: string | null; evidence_url: string | null; status: string; provider_response: string | null };
-const FILE_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'mp4'];
-
-export default function ProviderSpace({ userId }: { userId: string }) {
-  const [isProvider, setIsProvider] = useState<boolean | null>(null);
-  const [dash, setDash] = useState<Dash | null>(null);
-  const [mine, setMine] = useState<MyRes[]>([]);
-  const [stats, setStats] = useState<Record<string, Stat>>({});
-  const [reviews, setReviews] = useState<Rev[]>([]);
-  const [cases, setCases] = useState<Case[]>([]);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [msg, setMsg] = useState('');
-  const [error, setError] = useState('');
-  const [act, setAct] = useState({ expertise: '', experience_text: '', references_text: '' });
-  const [f, setF] = useState({ title: '', summary: '', category: RES_CATS[0], kind: 'guide', delivery_mode: 'text', access_conditions: '', duration: '', sessions: '', contact_mode: '', body: '', link_url: '' });
-  const [file, setFile] = useState<File | null>(null);
-  const [dur, setDur] = useState('');
-  const [until, setUntil] = useState('');
-
-  const load = useCallback(async () => {
-    const p = await supabase.from('profiles').select('is_provider').eq('id', userId).single();
-    if (p.error) { setError(frError(p.error)); return; }
-    const prov = !!p.data?.is_provider;
-    setIsProvider(prov);
-    if (!prov) return;
-    const [d, m, rv, n] = await Promise.all([
-      supabase.rpc('komya_provider_dashboard'),
-      supabase.from('resources').select('id,title,kind,published,suspended_at,expires_at,file_path').eq('created_by', userId).order('created_at', { ascending: false }),
-      supabase.from('resource_reviews').select('id,rating,comment,created_at,resources!inner(title,created_by),profiles!resource_reviews_author_id_fkey(display_name)').eq('resources.created_by', userId).order('created_at', { ascending: false }).limit(30),
-      supabase.from('notifications').select('entity_id').eq('user_id', userId).eq('kind', 'report_explanation').order('created_at', { ascending: false }).limit(10),
-    ]);
-    setDash((d.data ?? null) as Dash | null);
-    const list = (m.data ?? []) as MyRes[];
-    setMine(list); setReviews((rv.data ?? []) as unknown as Rev[]);
-    if (list.length) {
-      const s = await supabase.rpc('komya_resource_stats', { rids: list.map(x => x.id) });
-      setStats(Object.fromEntries(((s.data ?? []) as Stat[]).map(x => [x.resource_id, x])));
-    }
-    const ids = [...new Set((n.data ?? []).map(x => x.entity_id as string).filter(Boolean))];
-    const got: Case[] = [];
-    for (const id of ids) { const v = await supabase.rpc('komya_report_view_for_provider', { rid: id }); if (!v.error && v.data) got.push(v.data as Case); }
-    setCases(got);
-  }, [userId]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function activate(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('profiles').update({ is_provider: true, ...act }).eq('id', userId);
-    if (err) setError(frError(err)); else { setMsg('Ton espace prestataire est activé. Tu gardes ton compte de membre.'); void load(); }
-  }
-  function pickFile(list: FileList | null) {
-    const x = list?.[0]; setError('');
-    if (!x) { setFile(null); return; }
-    if (!FILE_EXTS.includes(extOf(x.name))) { setError('Formats acceptés : PDF, Word, Excel, PowerPoint, TXT, CSV, JPG, PNG.'); return; }
-    if (x.size > MAX_FILE) { setError(`Ce fichier fait ${prettySize(x.size)} : 1,5 Mo maximum.`); return; }
-    setFile(x);
-  }
-  async function publish(e: FormEvent) {
-    e.preventDefault(); setError(''); setMsg('');
-    if (f.link_url.trim() && !/^https?:\/\//i.test(f.link_url.trim())) { setError('Le lien doit commencer par http:// ou https://'); return; }
-    let expires: string | null = null;
-    if (dur === 'custom') {
-      const d = new Date(until);
-      if (!until || Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 5 * 60000) { setError('Choisis une date et une heure situées au moins 5 minutes dans le futur.'); return; }
-      expires = d.toISOString();
-    } else if (dur) expires = new Date(Date.now() + Number(dur) * 3600000).toISOString();
-    let meta: { file_path: string; file_name: string; file_type: string; file_size: number } | null = null;
-    if (file) {
-      const path = `${userId}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
-      const up = await supabase.storage.from('resource-files').upload(path, file, { contentType: mimeOf(file.name) ?? file.type });
-      if (up.error) { setError(frError(up.error)); return; }
-      meta = { file_path: path, file_name: file.name, file_type: file.type, file_size: file.size };
-    }
-    const { error: err } = await supabase.from('resources').insert({
-      created_by: userId, title: f.title.trim(), summary: f.summary.trim() || null, category: f.category, kind: f.kind, delivery_mode: f.delivery_mode,
-      access_conditions: f.access_conditions.trim() || null, duration: f.duration.trim() || null, sessions: f.sessions.trim() || null, contact_mode: f.contact_mode.trim() || null,
-      body: f.body.trim() || null, link_url: f.link_url.trim() || null, published: true, by_member: true, expires_at: expires, ...(meta ?? {}),
-    });
-    if (err) setError(frError(err)); else { setMsg(expires ? 'Ressource publiée : elle disparaîtra automatiquement à l’échéance choisie.' : 'Ressource publiée : elle est visible dans le catalogue.'); setFile(null); setDur(''); setUntil(''); setF({ ...f, title: '', summary: '', body: '', link_url: '', access_conditions: '', duration: '', sessions: '', contact_mode: '' }); void load(); }
-  }
-  async function toggle(r: MyRes) {
-    const { error: err } = await supabase.from('resources').update({ published: !r.published }).eq('id', r.id);
-    if (err) setError(frError(err)); else void load();
-  }
-  async function remove(r: MyRes) {
-    if (!window.confirm(`Supprimer définitivement « ${r.title} » ? Ses fichiers seront effacés et les membres n’y auront plus accès.`)) return;
-    if (r.file_path) await supabase.storage.from('resource-files').remove([r.file_path]);
-    const { error: derr } = await supabase.from('resources').delete().eq('id', r.id);
-    if (derr) setError(frError(derr)); else { setMsg('Ressource supprimée.'); void load(); }
-  }
-  async function answer(id: string) {
-    const { error: err } = await supabase.rpc('komya_report_respond', { rid: id, txt: answers[id] ?? '' });
-    if (err) setError(frError(err)); else { setMsg('Ta version des faits a été transmise à l’équipe.'); void load(); }
-  }
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-
-  if (isProvider === null) return <p>Chargement…</p>;
-  if (!isProvider) return (
-    <form className="card" onSubmit={e => void activate(e)}>
-      <h2>Devenir prestataire</h2>
-      <p><small>Publie des formations, outils, fichiers ou services pour la communauté. Aucun document n’est demandé. Tu gardes ton compte de membre.</small></p>
-      <input aria-label="Domaine d’expertise" placeholder="Domaine d’expertise" required value={act.expertise} onChange={e => setAct({ ...act, expertise: e.target.value })} />
-      <textarea aria-label="Expérience" placeholder="Ton expérience (déclarative)" value={act.experience_text} onChange={e => setAct({ ...act, experience_text: e.target.value })} />
-      <textarea aria-label="Références" placeholder="Références (facultatif)" value={act.references_text} onChange={e => setAct({ ...act, references_text: e.target.value })} />
-      <button>Activer mon espace prestataire</button>
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
-  );
-  return (
-    <>
-      <h2>Mon espace prestataire</h2>
-      {msg && <p role="status">{msg}</p>}{error && <p className="error" role="alert">{error}</p>}
-      {dash && (
-        <div className="card">
-          <b>Mon activité</b>
-          <p>{dash.resources_published} ressource(s) publiée(s) · {dash.free_accesses} accès au total · {stars(dash.avg_rating)}{dash.review_count ? ` (${dash.review_count} avis)` : ''}</p>
-          {dash.resources_suspended > 0 && <p className="error">{dash.resources_suspended} ressource(s) suspendue(s) par la modération.</p>}
-        </div>
-      )}
-      {cases.filter(c => c.status !== 'resolved' && c.status !== 'dismissed').map(c => (
-        <div className="card" key={c.id}>
-          <b>Un signalement te concerne</b>
-          <p><small>Motif : {c.reason}{c.details ? ` · ${c.details}` : ''}</small></p>
-          {c.provider_response ? <p><small>Ta réponse : {c.provider_response}</small></p> : <>
-            <textarea aria-label="Ta version des faits" placeholder="Explique ta version des faits" value={answers[c.id] ?? ''} onChange={e => setAnswers({ ...answers, [c.id]: e.target.value })} />
-            <button disabled={!(answers[c.id] ?? '').trim()} onClick={() => void answer(c.id)}>Envoyer ma réponse</button></>}
-        </div>
-      ))}
-      <form className="card" onSubmit={e => void publish(e)}>
-        <b>Publier une ressource</b>
-        <input aria-label="Titre" placeholder="Titre" required minLength={3} value={f.title} onChange={set('title')} />
-        <textarea aria-label="Description" placeholder="Description visible par tous" value={f.summary} onChange={set('summary')} />
-        <select aria-label="Type" value={f.kind} onChange={set('kind')}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <select aria-label="Catégorie" value={f.category} onChange={set('category')}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-        <select aria-label="Mode de livraison" value={f.delivery_mode} onChange={set('delivery_mode')}>{Object.entries(DELIVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <textarea aria-label="Contenu réservé" placeholder="Contenu réservé à ceux qui accèdent à la ressource (texte)" value={f.body} onChange={set('body')} />
-        <input aria-label="Lien d’accès" placeholder="Lien d’accès réservé (https://…)" value={f.link_url} onChange={set('link_url')} />
-        <input aria-label="Fichier" type="file" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.mp4" onChange={e => pickFile(e.target.files)} />
-        <small>Fichier : 1,5 Mo maximum.</small>
-        <input aria-label="Conditions d’accès" placeholder="Conditions d’accès" value={f.access_conditions} onChange={set('access_conditions')} />
-        {['formation', 'coaching', 'conseil', 'service'].includes(f.kind) && <>
-          <input aria-label="Durée" placeholder="Durée" value={f.duration} onChange={set('duration')} />
-          <input aria-label="Séances" placeholder="Nombre et contenu des séances" value={f.sessions} onChange={set('sessions')} />
-          <input aria-label="Prise de contact" placeholder="Comment te contacter (WhatsApp, appel…)" value={f.contact_mode} onChange={set('contact_mode')} />
-        </>}
-        <label><small>Durée de visibilité</small>
-          <select aria-label="Durée de visibilité" value={dur} onChange={e => setDur(e.target.value)}>{DURATIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        {dur === 'custom' && <input aria-label="Date et heure de fin" type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} />}
-        {dur && <small>À l’échéance, la ressource et ses fichiers sont retirés automatiquement.</small>}
-        <button>Publier</button>
-      </form>
-      <h3>Mes ressources</h3>
-      {mine.length === 0 && <p>Tu n’as pas encore publié de ressource.</p>}
-      {mine.map(r => (
-        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">{r.kind}</small>
-          <p><small>{r.suspended_at ? 'Suspendue par la modération' : r.expires_at && new Date(r.expires_at) < new Date() ? 'Expirée' : r.published ? 'Publiée' : 'Suspendue par toi'} · {stats[r.id]?.access_count ?? 0} accès · {stars(stats[r.id]?.avg_rating)}{stats[r.id]?.review_count ? ` (${stats[r.id].review_count} avis)` : ''}</small></p>
-          {r.expires_at && <p><Countdown until={r.expires_at} /></p>}
-          <div className="row">
-            {!r.suspended_at && !(r.expires_at && new Date(r.expires_at) < new Date()) && <button className="secondary" onClick={() => void toggle(r)}>{r.published ? 'Suspendre' : 'Republier'}</button>}
-            <button className="secondary" onClick={() => void remove(r)}>Supprimer</button>
-          </div>
-        </div>
-      ))}
-      <h3>Avis reçus</h3>
-      {reviews.length === 0 && <p>Aucun avis pour le moment.</p>}
-      {reviews.map(v => <div className="card" key={v.id}><b>{'★'.repeat(v.rating)}</b> <small>sur « {v.resources?.title} » par {v.profiles?.display_name ?? 'un membre'}, {new Date(v.created_at).toLocaleDateString('fr-FR')}</small>{v.comment && <p>{v.comment}</p>}</div>)}
-    </>
-  );
-}
-```
 
 ===== FICHIER : src/components/ResourceDetail.tsx =====
 ```
@@ -2705,4 +2354,434 @@ export async function compressAvatar(file: File): Promise<File> {
 }
 
 export const compressSquare = compressAvatar;
+```
+
+===== FICHIER : src/components/Attachments.tsx =====
+```
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+
+// Les URL des pièces jointes sont TOUJOURS construites depuis la colonne `path`
+// (bucket public « post-media »). La colonne `url` de post_attachments n'est
+// jamais utilisée : elle reste vide en base.
+export function postMediaUrl(path: string): string {
+  return supabase.storage.from('post-media').getPublicUrl(path).data.publicUrl;
+}
+
+type Attachment = { id: string; path: string; name: string; mime: string };
+
+// Galerie d'images d'une publication : plusieurs images en grille,
+// plus l'image unique des anciennes publications (image_path).
+export default function Attachments({ postId, legacyPath }: { postId: string; legacyPath?: string | null }) {
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [legacy, setLegacy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    async function load() {
+      const { data } = await supabase.from('post_attachments').select('id,path,name,mime').eq('post_id', postId);
+      const list = (data ?? []) as Attachment[];
+      if (!mounted) return;
+      setFiles(list);
+      if (legacyPath) setLegacy(postMediaUrl(legacyPath));
+    }
+    void load();
+    return () => { mounted = false; };
+  }, [postId, legacyPath]);
+
+  const images = files.filter(f => (f.mime ?? '').startsWith('image/'));
+  const docs = files.filter(f => !(f.mime ?? '').startsWith('image/'));
+  const allImages = legacy ? [{ id: 'legacy', path: '', name: 'image', mime: 'image/' }, ...images] : images;
+  if (allImages.length === 0 && docs.length === 0) return null;
+
+  return (
+    <div style={{ marginTop: 8, marginBottom: 8 }}>
+      {allImages.length > 0 && (
+        <div style={{ display: 'grid', gap: 4, gridTemplateColumns: allImages.length === 1 ? '1fr' : '1fr 1fr', borderRadius: 8, overflow: 'hidden' }}>
+          {allImages.slice(0, 4).map((img, i) => (
+            <div key={img.id} style={{ position: 'relative', aspectRatio: allImages.length === 1 ? 'auto' : '1/1', maxHeight: allImages.length === 1 ? 400 : 'none' }}>
+              <img src={img.id === 'legacy' ? (legacy ?? '') : postMediaUrl(img.path)} alt={img.name} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              {i === 3 && allImages.length > 4 && (
+                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 24, fontWeight: 'bold' }}>
+                  +{allImages.length - 4}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {docs.map(f => (
+        <a key={f.id} href={postMediaUrl(f.path)} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 12, backgroundColor: '#f3f4f6', borderRadius: 8, marginTop: 8, textDecoration: 'none', color: '#111827' }}>
+          📎 <span style={{ fontWeight: 'bold' }}>{f.name}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+```
+
+===== FICHIER : src/components/PostComposer.tsx =====
+```
+import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { MAX_FILE, MAX_FILES, MAX_LINKS, MAX_POST, compressImage, extOf, mimeOf, prettySize } from '../lib/image';
+import { POST_CATS } from '../lib/format';
+
+const FILE_EXTS = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv'];
+
+export default function PostComposer({ userId, networkId, onPosted }: { userId: string; networkId: string | null; onPosted: () => void }) {
+  const [draft, setDraft] = useState('');
+  const [category, setCategory] = useState(POST_CATS[0]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [links, setLinks] = useState<string[]>([]);
+  const [linkInput, setLinkInput] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function addPhotos(list: FileList | null) {
+    if (!list) return;
+    setError('');
+    for (const f of Array.from(list)) {
+      if (files.length >= MAX_FILES) { setError(`${MAX_FILES} fichiers au maximum par publication.`); break; }
+      if (!f.type.startsWith('image/')) { setError('Choisis une photo (JPG, PNG ou WebP).'); continue; }
+      try { const small = await compressImage(f); setFiles(prev => (prev.length < MAX_FILES ? [...prev, small] : prev)); }
+      catch (e) { setError(frError(e)); }
+    }
+    if (photoRef.current) photoRef.current.value = '';
+  }
+  function addFiles(list: FileList | null) {
+    if (!list) return;
+    setError('');
+    for (const f of Array.from(list)) {
+      if (files.length >= MAX_FILES) { setError(`${MAX_FILES} fichiers au maximum par publication.`); break; }
+      if (!FILE_EXTS.includes(extOf(f.name))) { setError('Formats acceptés : PDF, Word, Excel, PowerPoint, TXT, CSV.'); continue; }
+      if (f.size > MAX_FILE) { setError(`« ${f.name} » est trop lourd (${prettySize(f.size)}) : 1,5 Mo maximum par fichier.`); continue; }
+      setFiles(prev => (prev.length < MAX_FILES ? [...prev, f] : prev));
+    }
+    if (fileRef.current) fileRef.current.value = '';
+  }
+  function addLink() {
+    const u = linkInput.trim();
+    if (!u) return;
+    if (!/^https?:\/\/\S+$/i.test(u)) { setError('Le lien doit commencer par http:// ou https://'); return; }
+    if (links.length >= MAX_LINKS) { setError(`${MAX_LINKS} liens au maximum par publication.`); return; }
+    setLinks([...links, u]); setLinkInput(''); setError('');
+  }
+
+  async function publish(e: FormEvent) {
+    e.preventDefault();
+    const body = draft.trim();
+    if (!body || body.length > MAX_POST || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    const { data, error: err } = await supabase.from('posts').insert({ body, author_id: userId, category, network_id: networkId }).select('id').single();
+    if (err || !data) { setBusy(false); setError(frError(err)); return; }
+    const postId = data.id as string;
+    const problems: string[] = [];
+    for (const f of files) {
+      const path = `${userId}/${postId}/${Math.random().toString(36).slice(2, 8)}-${f.name.replace(/[^\w.-]/g, '_')}`;
+      const up = await supabase.storage.from('post-media').upload(path, f, { contentType: mimeOf(f.name) ?? f.type });
+      if (up.error) { problems.push(`${f.name} : ${frError(up.error)}`); continue; }
+      // Enregistrement direct dans post_attachments, avec les vraies colonnes :
+      // path (chemin dans le bucket), name, mime. La colonne url n'est pas remplie :
+      // les URL sont construites à l'affichage via getPublicUrl(path).
+      const { error: aerr } = await supabase.from('post_attachments').insert({
+        post_id: postId, path, name: f.name, mime: mimeOf(f.name) ?? f.type,
+      });
+      if (aerr) problems.push(`${f.name} : ${frError(aerr)}`);
+    }
+    for (const l of links) {
+      const { error: lerr } = await supabase.rpc('komya_add_post_link', { pid: postId, u: l });
+      if (lerr) problems.push(`${l} : ${frError(lerr)}`);
+    }
+    setBusy(false);
+    setDraft(''); setFiles([]); setLinks([]);
+    if (problems.length) setNotice(`Publication envoyée, mais certaines pièces jointes ont été refusées : ${problems.join(' ; ')}`);
+    onPosted();
+  }
+
+  const left = MAX_POST - draft.length;
+  return (
+    <>
+      <form className="card" onSubmit={e => void publish(e)}>
+        <textarea aria-label="Nouvelle publication" placeholder="Que souhaitez-vous partager ?" value={draft} maxLength={MAX_POST} onChange={e => setDraft(e.target.value)} />
+        <small role="status" style={{ color: left < 200 ? '#c0392b' : undefined }}>{draft.length} / 3 000 caractères</small>
+        <select aria-label="Catégorie" value={category} onChange={e => setCategory(e.target.value)}>{POST_CATS.map(c => <option key={c}>{c}</option>)}</select>
+        <div className="row">
+          <label className="filebtn">📷 Photo<input ref={photoRef} className="sr" type="file" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple onChange={e => void addPhotos(e.target.files)} /></label>
+          <label className="filebtn">📎 Fichier<input ref={fileRef} className="sr" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv" multiple onChange={e => addFiles(e.target.files)} /></label>
+        </div>
+        <small>Les photos sont réduites automatiquement. Fichiers : 1,5 Mo maximum chacun, {MAX_FILES} au maximum. Les vidéos ne sont pas acceptées.</small>
+        <div className="row">
+          <input aria-label="Lien" placeholder="Ajouter un lien (https://…)" value={linkInput} onChange={e => setLinkInput(e.target.value)} />
+          <button type="button" className="secondary" onClick={addLink}>Ajouter</button>
+        </div>
+        {files.map((f, i) => <p key={i}>{f.type.startsWith('image/') ? '🖼️' : '📎'} {f.name} <small>({prettySize(f.size)})</small> <button type="button" className="secondary" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Retirer</button></p>)}
+        {links.map((l, i) => <p key={l}>🔗 {l} <button type="button" className="secondary" onClick={() => setLinks(links.filter((_, j) => j !== i))}>Retirer</button></p>)}
+        <button disabled={!draft.trim() || busy}>{busy ? 'Publication en cours…' : 'Publier'}</button>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+    </>
+  );
+}
+```
+
+===== FICHIER : src/components/ProviderSpace.tsx =====
+```
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { DELIVERY, KINDS, RES_CATS, stars } from '../lib/format';
+import { MAX_FILE, extOf, mimeOf, prettySize } from '../lib/image';
+import Countdown from './Countdown';
+
+type Dash = { resources_published: number; resources_suspended: number; free_accesses: number; avg_rating: number | null; review_count: number };
+type MyRes = { id: string; title: string; kind: string; published: boolean; suspended_at: string | null; expires_at: string | null; file_path: string | null };
+const DURATIONS: [string, string][] = [['', 'Sans limite de temps'], ['1', 'Disparaît après 1 heure'], ['24', 'Disparaît après 24 heures'], ['72', 'Disparaît après 3 jours'], ['168', 'Disparaît après 7 jours'], ['720', 'Disparaît après 30 jours'], ['custom', 'Choisir une date et une heure']];
+type Stat = { resource_id: string; avg_rating: number | null; review_count: number; access_count: number };
+type Rev = { id: string; rating: number; comment: string | null; created_at: string; resources: { title: string } | null; profiles: { display_name: string } | null };
+type Case = { id: string; reason: string; details: string | null; evidence_url: string | null; status: string; provider_response: string | null };
+const FILE_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'mp4'];
+// Valeurs attendues en base (minuscules), distinctes des libellés affichés.
+const KIND_VALUES: Record<string, string> = { Formation: 'formation', Outil: 'outil', Service: 'service', Modèle: 'modele', modele: 'modele', formation: 'formation', outil: 'outil', service: 'service' };
+const DELIVERY_VALUES: Record<string, string> = { 'En ligne': 'online', 'Présentiel': 'presentiel', 'Mixte': 'mixte', online: 'online', presentiel: 'presentiel', mixte: 'mixte' };
+
+export default function ProviderSpace({ userId }: { userId: string }) {
+  const [isProvider, setIsProvider] = useState<boolean | null>(null);
+  const [dash, setDash] = useState<Dash | null>(null);
+  const [mine, setMine] = useState<MyRes[]>([]);
+  const [stats, setStats] = useState<Record<string, Stat>>({});
+  const [reviews, setReviews] = useState<Rev[]>([]);
+  const [cases, setCases] = useState<Case[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const [act, setAct] = useState({ expertise: '', experience_text: '', references_text: '' });
+  const [f, setF] = useState({ title: '', summary: '', category: RES_CATS[0], kind: KINDS[0], delivery_mode: DELIVERY[0], access_conditions: '', duration: '', sessions: '', contact_mode: '', body: '', link_url: '' });
+  const [file, setFile] = useState<File | null>(null);
+  const [dur, setDur] = useState('');
+  const [until, setUntil] = useState('');
+
+  const load = useCallback(async () => {
+    const p = await supabase.from('profiles').select('is_provider').eq('id', userId).single();
+    if (p.error) { setError(frError(p.error)); return; }
+    const prov = !!p.data?.is_provider;
+    setIsProvider(prov);
+    if (!prov) return;
+    const [d, m, rv, n] = await Promise.all([
+      supabase.rpc('komya_provider_dashboard'),
+      supabase.from('resources').select('id,title,kind,published,suspended_at,expires_at,file_path').eq('created_by', userId).order('created_at', { ascending: false }),
+      supabase.from('resource_reviews').select('id,rating,comment,created_at,resources!inner(title,created_by),profiles!resource_reviews_author_id_fkey(display_name)').eq('resources.created_by', userId).order('created_at', { ascending: false }).limit(30),
+      supabase.from('notifications').select('entity_id').eq('user_id', userId).eq('kind', 'report_explanation').order('created_at', { ascending: false }).limit(10),
+    ]);
+    setDash((d.data ?? null) as Dash | null);
+    const list = (m.data ?? []) as MyRes[];
+    setMine(list); setReviews((rv.data ?? []) as unknown as Rev[]);
+    if (list.length) {
+      const s = await supabase.rpc('komya_resource_stats', { rids: list.map(x => x.id) });
+      setStats(Object.fromEntries(((s.data ?? []) as Stat[]).map(x => [x.resource_id, x])));
+    }
+    const ids = [...new Set((n.data ?? []).map(x => x.entity_id as string).filter(Boolean))];
+    const got: Case[] = [];
+    for (const id of ids) { const v = await supabase.rpc('komya_report_view_for_provider', { rid: id }); if (!v.error && v.data) got.push(v.data as Case); }
+    setCases(got);
+  }, [userId]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function activate(e: FormEvent) {
+    e.preventDefault();
+    const { error: err } = await supabase.from('profiles').update({ is_provider: true, ...act }).eq('id', userId);
+    if (err) setError(frError(err)); else { setMsg('Ton espace prestataire est activé. Tu gardes ton compte de membre.'); void load(); }
+  }
+  function pickFile(list: FileList | null) {
+    const x = list?.[0]; setError('');
+    if (!x) { setFile(null); return; }
+    if (!FILE_EXTS.includes(extOf(x.name))) { setError('Formats acceptés : PDF, Word, Excel, PowerPoint, TXT, CSV, JPG, PNG, MP3, MP4.'); return; }
+    if (x.size > MAX_FILE) { setError('Le fichier est trop volumineux : il fait ' + prettySize(x.size) + ', alors que la limite est de 1,5 Mo.'); return; }
+    setFile(x);
+  }
+  async function publish(e: FormEvent) {
+    e.preventDefault(); setError(''); setMsg('');
+    // Validation précise, champ par champ. Seuls le titre et la catégorie sont
+    // obligatoires ; tous les autres champs sont facultatifs.
+    const title = f.title.trim();
+    if (!title) { setError('Le titre est obligatoire.'); return; }
+    if (!f.category) { setError('La catégorie est obligatoire.'); return; }
+    const link = f.link_url.trim();
+    if (link && !/^https?:\/\/\S+$/i.test(link)) { setError('Le lien n’est pas une URL valide : il doit commencer par http:// ou https://.'); return; }
+    if (file && file.size > MAX_FILE) { setError('Le fichier est trop volumineux : 1,5 Mo maximum.'); return; }
+    let expires: string | null = null;
+    if (dur === 'custom') {
+      const d = new Date(until);
+      if (!until || Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 5 * 60000) { setError('Choisis une date et une heure situées au moins 5 minutes dans le futur.'); return; }
+      expires = d.toISOString();
+    } else if (dur) expires = new Date(Date.now() + Number(dur) * 3600000).toISOString();
+    let meta: { file_path: string; file_name: string; file_type: string; file_size: number } | null = null;
+    if (file) {
+      const path = `${userId}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+      const up = await supabase.storage.from('resource-files').upload(path, file, { contentType: mimeOf(file.name) ?? file.type });
+      if (up.error) { setError(frError(up.error)); return; }
+      meta = { file_path: path, file_name: file.name, file_type: file.type, file_size: file.size };
+    }
+    const { error: err } = await supabase.from('resources').insert({
+      created_by: userId, title,
+      summary: f.summary.trim() || null,
+      category: f.category,
+      kind: KIND_VALUES[f.kind] ?? 'formation',
+      delivery_mode: DELIVERY_VALUES[f.delivery_mode] ?? 'online',
+      access_conditions: f.access_conditions.trim() || null,
+      duration: f.duration.trim() || null,
+      sessions: f.sessions.trim() || null,
+      contact_mode: f.contact_mode.trim() || null,
+      body: f.body.trim() || null,
+      link_url: link || null,
+      published: true, by_member: true, expires_at: expires, ...(meta ?? {}),
+    });
+    if (err) setError(frError(err)); else { setMsg(expires ? 'Ressource publiée : elle disparaîtra automatiquement à l’échéance choisie.' : 'Ressource publiée : elle est visible dans le catalogue.'); setFile(null); setDur(''); setUntil(''); setF({ ...f, title: '', summary: '', body: '', link_url: '', access_conditions: '', duration: '', sessions: '', contact_mode: '' }); void load(); }
+  }
+  async function toggle(r: MyRes) {
+    const { error: err } = await supabase.from('resources').update({ published: !r.published }).eq('id', r.id);
+    if (err) setError(frError(err)); else void load();
+  }
+  async function remove(r: MyRes) {
+    if (!window.confirm(`Supprimer définitivement « ${r.title} » ? Ses fichiers seront effacés et les membres n’y auront plus accès.`)) return;
+    if (r.file_path) await supabase.storage.from('resource-files').remove([r.file_path]);
+    const { error: derr } = await supabase.from('resources').delete().eq('id', r.id);
+    if (derr) setError(frError(derr)); else { setMsg('Ressource supprimée.'); void load(); }
+  }
+  async function answer(id: string) {
+    const { error: err } = await supabase.rpc('komya_report_respond', { rid: id, txt: answers[id] ?? '' });
+    if (err) setError(frError(err)); else { setMsg('Ta version des faits a été transmise à l’équipe.'); void load(); }
+  }
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  if (isProvider === null) return <p>Chargement…</p>;
+  if (!isProvider) return (
+    <form className="card" onSubmit={e => void activate(e)}>
+      <h2>Devenir prestataire</h2>
+      <p><small>Publie des formations, outils, fichiers ou services pour la communauté. Aucun document n’est demandé. Tu gardes ton compte de membre.</small></p>
+      <input aria-label="Domaine d’expertise" placeholder="Domaine d’expertise" required value={act.expertise} onChange={e => setAct({ ...act, expertise: e.target.value })} />
+      <textarea aria-label="Expérience" placeholder="Ton expérience (déclarative)" value={act.experience_text} onChange={e => setAct({ ...act, experience_text: e.target.value })} />
+      <textarea aria-label="Références" placeholder="Références (facultatif)" value={act.references_text} onChange={e => setAct({ ...act, references_text: e.target.value })} />
+      <button>Activer mon espace prestataire</button>
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
+  );
+  return (
+    <>
+      <h2>Mon espace prestataire</h2>
+      {msg && <p role="status">{msg}</p>}{error && <p className="error" role="alert">{error}</p>}
+      {dash && (
+        <div className="card">
+          <b>Mon activité</b>
+          <p>{dash.resources_published} ressource(s) publiée(s) · {dash.free_accesses} accès au total · {stars(dash.avg_rating)}{dash.review_count ? ` (${dash.review_count} avis)` : ''}</p>
+          {dash.resources_suspended > 0 && <p className="error">{dash.resources_suspended} ressource(s) suspendue(s) par la modération.</p>}
+        </div>
+      )}
+      {cases.filter(c => c.status !== 'resolved' && c.status !== 'dismissed').map(c => (
+        <div className="card" key={c.id}>
+          <b>Un signalement te concerne</b>
+          <p><small>Motif : {c.reason}{c.details ? ` · ${c.details}` : ''}</small></p>
+          {c.provider_response ? <p><small>Ta réponse : {c.provider_response}</small></p> : <>
+            <textarea aria-label="Ta version des faits" placeholder="Explique ta version des faits" value={answers[c.id] ?? ''} onChange={e => setAnswers({ ...answers, [c.id]: e.target.value })} />
+            <button disabled={!(answers[c.id] ?? '').trim()} onClick={() => void answer(c.id)}>Envoyer ma réponse</button></>}
+        </div>
+      ))}
+      <form className="card" onSubmit={e => void publish(e)}>
+        <b>Publier une ressource</b>
+        <small>Seuls le titre et la catégorie sont obligatoires. Tous les autres champs sont facultatifs : renseigne seulement ce qui correspond à ta ressource.</small>
+        <input aria-label="Titre" placeholder="Titre" required value={f.title} onChange={set('title')} />
+        <textarea aria-label="Description" placeholder="Description visible par tous (facultatif)" value={f.summary} onChange={set('summary')} />
+        <select aria-label="Type" value={f.kind} onChange={set('kind')}>{KINDS.map(k => <option key={k} value={k}>{k}</option>)}</select>
+        <select aria-label="Catégorie" value={f.category} onChange={set('category')}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
+        <select aria-label="Mode de livraison" value={f.delivery_mode} onChange={set('delivery_mode')}>{DELIVERY.map(d => <option key={d} value={d}>{d}</option>)}</select>
+        <textarea aria-label="Contenu réservé" placeholder="Contenu réservé à ceux qui accèdent à la ressource (texte, facultatif)" value={f.body} onChange={set('body')} />
+        <input aria-label="Lien d’accès" placeholder="Lien d’accès réservé (https://…, facultatif)" value={f.link_url} onChange={set('link_url')} />
+        <input aria-label="Fichier" type="file" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.mp4" onChange={e => pickFile(e.target.files)} />
+        <small>Fichier : 1,5 Mo maximum (facultatif).</small>
+        <input aria-label="Conditions d’accès" placeholder="Conditions d’accès (facultatif)" value={f.access_conditions} onChange={set('access_conditions')} />
+        {['Formation', 'Coaching', 'Conseil', 'Service'].includes(f.kind) && <>
+          <input aria-label="Durée" placeholder="Durée (facultatif)" value={f.duration} onChange={set('duration')} />
+          <input aria-label="Séances" placeholder="Nombre et contenu des séances (facultatif)" value={f.sessions} onChange={set('sessions')} />
+          <input aria-label="Prise de contact" placeholder="Comment te contacter (WhatsApp, appel…)" value={f.contact_mode} onChange={set('contact_mode')} />
+        </>}
+        <label><small>Durée de visibilité</small>
+          <select aria-label="Durée de visibilité" value={dur} onChange={e => setDur(e.target.value)}>{DURATIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {dur === 'custom' && <input aria-label="Date et heure de fin" type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} />}
+        {dur && <small>À l’échéance, la ressource et ses fichiers sont retirés automatiquement.</small>}
+        <button>Publier</button>
+      </form>
+      <h3>Mes ressources</h3>
+      {mine.length === 0 && <p>Tu n’as pas encore publié de ressource.</p>}
+      {mine.map(r => (
+        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">{r.kind}</small>
+          <p><small>{r.suspended_at ? 'Suspendue par la modération' : r.expires_at && new Date(r.expires_at) < new Date() ? 'Expirée' : r.published ? 'Publiée' : 'Suspendue par toi'} · {stats[r.id]?.access_count ?? 0} accès · {stars(stats[r.id]?.avg_rating)}{stats[r.id]?.review_count ? ` (${stats[r.id].review_count} avis)` : ''}</small></p>
+          {r.expires_at && <p><Countdown until={r.expires_at} /></p>}
+          <div className="row">
+            {!r.suspended_at && !(r.expires_at && new Date(r.expires_at) < new Date()) && <button className="secondary" onClick={() => void toggle(r)}>{r.published ? 'Suspendre' : 'Republier'}</button>}
+            <button className="secondary" onClick={() => void remove(r)}>Supprimer</button>
+          </div>
+        </div>
+      ))}
+      <h3>Avis reçus</h3>
+      {reviews.length === 0 && <p>Aucun avis pour le moment.</p>}
+      {reviews.map(v => <div className="card" key={v.id}><b>{'★'.repeat(v.rating)}</b> <small>sur « {v.resources?.title} » par {v.profiles?.display_name ?? 'un membre'}, {new Date(v.created_at).toLocaleDateString('fr-FR')}</small>{v.comment && <p>{v.comment}</p>}</div>)}
+    </>
+  );
+}
+```
+
+===== FICHIER : src/lib/errors.ts =====
+```
+// Traduit les messages techniques (Supabase, PostgreSQL, réseau) en phrases simples en français.
+const MAP: [RegExp, string][] = [
+  [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
+  [/email not confirmed/i, 'Ton e-mail n’est pas encore confirmé. Ouvre le message reçu et clique sur le lien.'],
+  [/user already registered|already been registered|email address has already|already exists.*email/i, 'Un compte existe déjà avec cet e-mail.'],
+  [/password should be at least|weak.?password|password.*(too short|at least)/i, 'Le mot de passe est trop court : 8 caractères minimum.'],
+  [/new password should be different/i, 'Choisis un mot de passe différent de l’ancien.'],
+  [/invalid format|unable to validate email|valid email/i, 'Cette adresse e-mail n’est pas valide.'],
+  [/rate limit|too many requests|security purposes|over_.*rate_limit/i, 'Trop de tentatives. Patiente quelques minutes avant de réessayer.'],
+  [/signups? (not allowed|are disabled)/i, 'Les inscriptions sont fermées pour le moment.'],
+  [/jwt expired|invalid jwt|refresh token|session.*(missing|expired)|not authenticated|auth session missing/i, 'Ta session a expiré. Reconnecte-toi.'],
+  [/failed to fetch|networkerror|network request failed|load failed|fetch failed/i, 'Connexion impossible. Vérifie ton réseau et réessaie.'],
+  [/violates row-level security|permission denied|not authorized|unauthorized|forbidden/i, 'Tu n’as pas le droit de faire cette action.'],
+  [/komya_posts_body_len|komya_network_posts_body_len/i, 'Le texte doit faire entre 1 et 3 000 caractères.'],
+  [/komya_posts_category/i, 'Choisis une catégorie dans la liste.'],
+  [/komya_resources_free_only/i, 'Les ressources sont gratuites pour le moment.'],
+  [/duplicate key|unique constraint|already exists/i, 'Cette action a déjà été faite.'],
+  [/foreign key/i, 'Cet élément n’existe plus.'],
+  [/null value in column "([a-z_]+)"/i, 'Le champ « $1 » est obligatoire.'],
+  [/not-null/i, 'Un champ obligatoire est vide.'],
+  [/value too long|too long for type/i, 'Un des textes est trop long.'],
+  [/invalid input syntax for type ([a-z ]+)/i, 'La valeur saisie n’a pas le bon format (type attendu : $1).'],
+  [/invalid input syntax/i, 'Une des informations saisies n’a pas le bon format.'],
+  [/exceeded the maximum allowed size|payload too large|maximum allowed size/i, 'Fichier trop lourd : 1,5 Mo maximum.'],
+  [/mime type|not supported|unsupported/i, 'Ce type de fichier n’est pas autorisé.'],
+  [/bucket not found|object not found/i, 'Fichier introuvable.'],
+  [/timeout|timed out/i, 'Le serveur met trop de temps à répondre. Réessaie.'],
+];
+const TECH = /\b(violates|constraint|relation|column|syntax|policy|function|schema|jwt|token|invalid|failed|unauthorized|forbidden|not found|error|exception|undefined|null|cannot|could not|unexpected|denied|duplicate|bucket|postgres|supabase|http|status|request)\b/i;
+const ENGLISH = /\b(the|is|are|was|were|not|to|of|for|with|please|try|you|your|must|should|has|have|been)\b/i;
+
+export function frError(e: unknown, fallback = 'Une erreur est survenue. Réessaie dans un instant.'): string {
+  const msg = typeof e === 'string' ? e : e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message ?? '') : '';
+  if (!msg.trim()) return fallback;
+  // Violation de contrainte CHECK : on nomme la règle précise au lieu d'un message générique.
+  const chk = msg.match(/check constraint "([a-z0-9_.]+)"/i);
+  if (chk) return 'Information refusée par la règle « ' + chk[1] + ' ». Vérifie les champs du formulaire.';
+  for (const [re, fr] of MAP) {
+    const m = msg.match(re);
+    if (m) return fr.replace(/\$1/g, m[1] ?? '');
+  }
+  if (TECH.test(msg)) return fallback;
+  if (!/[àâçéèêëîïôûùüœ]/i.test(msg) && ENGLISH.test(msg)) return fallback;
+  return msg;
+}
 ```
