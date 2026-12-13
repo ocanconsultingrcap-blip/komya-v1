@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
-import { CONTROL, DELIVERY, KINDS, stars } from '../lib/format';
+import { CONTROL, DELIVERY, KINDS, labelFor, stars } from '../lib/format';
 import ReportButton from './ReportButton';
 import Countdown from './Countdown';
 import { callFn } from '../lib/functions';
@@ -79,10 +79,10 @@ export default function ResourceDetail({ id, userId, onBack, onProvider }: { id:
       <button className="secondary" onClick={onBack}>← Retour</button>
       <div className="card">
         <h2>{r.title}</h2>
-        <p><small className="cat">{KINDS[r.kind] ?? r.kind}</small>{r.category && <small className="cat">{r.category}</small>}<small className="cat">Gratuit</small>{r.expires_at && <Countdown until={r.expires_at} />}</p>
+        <p><small className="cat">{labelFor(KINDS, r.kind)}</small>{r.category && <small className="cat">{r.category}</small>}<small className="cat">Gratuit</small>{r.expires_at && <Countdown until={r.expires_at} />}</p>
         {r.summary && <p>{r.summary}</p>}
         <p><small>{stars(stat?.avg_rating)}{stat?.review_count ? ` (${stat.review_count} avis)` : ''} · {stat?.access_count ?? 0} accès</small></p>
-        <p><small>Livraison : {DELIVERY[r.delivery_mode] ?? r.delivery_mode}{r.duration ? ` · Durée : ${r.duration}` : ''}{r.sessions ? ` · Séances : ${r.sessions}` : ''}</small></p>
+        <p><small>Livraison : {labelFor(DELIVERY, r.delivery_mode)}{r.duration ? ` · Durée : ${r.duration}` : ''}{r.sessions ? ` · Séances : ${r.sessions}` : ''}</small></p>
         {r.access_conditions && <p><small>Conditions d’accès : {r.access_conditions}</small></p>}
         {r.contact_mode && <p><small>Prise de contact : {r.contact_mode}</small></p>}
         <p>{r.created_by ? <><button className="secondary" onClick={() => onProvider(r.created_by as string)}>{r.profiles?.display_name ?? 'Prestataire'}</button> <small>{CONTROL[r.profiles?.control_level ?? 0]}</small></> : <small>Proposé par l’équipe KOMYA</small>}</p>

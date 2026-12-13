@@ -7,7 +7,7 @@ import { KINDS, RES_CATS } from '../lib/format';
 type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
 
 // CORRECTION 1 : On ajoute startOn et onClearInitial dans les props
-export default function Resources({ userId, initialResource, startOn, onClearInitial }: { userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void }) {
+export default function Resources({ userId, initialResource }: { userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void }) {
   const [items, setItems] = useState<Resource[]>([]);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
