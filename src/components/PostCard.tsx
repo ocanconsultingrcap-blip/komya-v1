@@ -17,7 +17,7 @@ const REACTIONS: [string, string, string][] = [
   ['support', '🤝', 'Soutien']
 ];
 
-const QUICK_EMOJIS = ['👍',👎, '❤️', '😂', '🙏', '🔥', '💡'];
+const QUICK_EMOJIS = ['👍', '👎', '❤️', '😂', '🙏', '🔥', '💡'];
 const MAX_LENGTH = 250;
 
 export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
