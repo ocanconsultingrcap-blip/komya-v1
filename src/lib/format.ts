@@ -37,3 +37,8 @@ export function stars(avg: number | null | undefined): string {
   const half = avg % 1 >= 0.5 ? 1 : 0;
   return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
 }
+
+// Returns the display label stored under `key` in a lookup table, or the key itself when there is none.
+export function labelFor(table: readonly string[] | Readonly<Record<string, string>>, key: string): string {
+  return (table as Readonly<Record<string, string | undefined>>)[key] ?? key;
+}
