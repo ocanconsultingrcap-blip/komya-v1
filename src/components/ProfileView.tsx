@@ -52,7 +52,7 @@ export default function ProfileView({ targetId, userId, onBack, onOpenResource }
         <p><small>{[p.business_name, p.sector, [p.city, p.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</small></p>
         {p.bio && <p>{p.bio}</p>}
         {stats && <p><b>{stats.level}</b> <small>{stats.score} points{stats.next_level_at ? `, prochain niveau à ${stats.next_level_at}` : ''}{stats.streak ? `, série de ${stats.streak} jour(s)` : ''}</small></p>}
-        {stats && [...stats.badges, ...stats.trust].length > 0 && <p>{[...stats.badges, ...stats.trust].map(k => <small key={k} className="cat">{BADGES[k] ?? k}</small>)}</p>}
+        {stats && [...stats.badges, ...stats.trust].length > 0 && <p>{[...stats.badges, ...stats.trust].map(k => <small key={k} className="cat">{BADGES[Number(k)]?.label ?? k}</small>)}</p>}
         {nets.length > 0 && <p><small>Réseaux : {nets.join(', ')}</small></p>}
       </div>
       {p.is_provider && (
