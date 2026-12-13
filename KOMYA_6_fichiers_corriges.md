@@ -1,4 +1,4 @@
-===== FICHIER : src/components/Lives.tsx =====
+= FICHIER : src/components/Lives.tsx =====
 ```tsx
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -94,9 +94,7 @@ export default function Lives({ userId }: { userId: string }) {
   );
 }
 ```
-
-
-===== FICHIER : src/components/Legal.tsx =====
+= FICHIER : src/components/Legal.tsx =====
 ```tsx
 export default function Legal() {
   return (
@@ -128,171 +126,7 @@ export default function Legal() {
   );
 }
 ```
-
-
-===== FICHIER : src/components/Feed.tsx =====
-```tsx
-import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { callFn } from '../lib/functions';
-import PostCard from './PostCard';
-import Lives from './Lives';
-import type { Post } from './PostCard';
-
-const PAGE = 20;
-
-export default function Feed({ userId, staff = false }: { userId: string; staff?: boolean }) {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [more, setMore] = useState(true);
-
-  const load = useCallback(async (offset: number) => {
-    setLoading(true);
-    const { data, error: err } = await supabase.from('posts')
-      .select('id,body,created_at,author_id,category,pinned,profiles!posts_author_id_fkey(display_name,avatar_url)')
-      .is('deleted_at', null).is('network_id', null).order('pinned', { ascending: false }).order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
-    setLoading(false);
-    if (err) { setError(frError(err)); return; }
-    const rows = (data ?? []) as unknown as Post[];
-    setPosts(prev => (offset === 0 ? rows : [...prev, ...rows]));
-    setMore(rows.length === PAGE);
-  }, []);
-  useEffect(() => { void load(0); }, [load]);
-
-  async function remove(id: string) {
-    const msg = await callFn('delete-post', { post_id: id });
-    if (msg) setError(msg); else setPosts(p => p.filter(x => x.id !== id));
-  }
-
-  return (
-    <>
-      <section className="hero">
-        <small>VOTRE ESPACE ENTREPRENEURIAL</small>
-        <h1>Les bonnes connexions font avancer les projets.</h1>
-      </section>
-      <Lives userId={userId} />
-      {error && <p className="error" role="alert">{error}</p>}
-      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
-      {!loading && posts.length === 0 && !error && <p>Aucune publication pour le moment. Appuie sur ➕ Publier pour lancer la conversation.</p>}
-      {loading && <p>Chargement…</p>}
-      {more && !loading && posts.length > 0 && <button className="secondary" onClick={() => void load(posts.length)}>Voir plus</button>}
-    </>
-  );
-}
-```
-
-
-===== FICHIER : src/components/PostCard.tsx =====
-```tsx
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import ReportButton from './ReportButton';
-import Attachments from './Attachments';
-import Avatar from './Avatar';
-
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
-type Comment = { id: string; body: string; created_at: string; author_id: string; profiles: { display_name: string } | null };
-type Reaction = { user_id: string; reaction: string };
-const REACTIONS: [string, string][] = [['like', '❤️ J’aime'], ['bravo', '👏 Bravo'], ['idea', '💡 Inspirant'], ['support', '🤝 Soutien']];
-
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
-  const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [comments, setComments] = useState<Comment[] | null>(null);
-  const [draft, setDraft] = useState('');
-  const [pinned, setPinned] = useState(!!post.pinned);
-  const [error, setError] = useState('');
-
-  async function loadReactions() {
-    const { data, error: err } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-    if (err) setError(frError(err)); else setReactions((data ?? []) as Reaction[]);
-  }
-  async function loadComments() {
-    const { data, error: err } = await supabase.from('comments').select('id,body,created_at,author_id,profiles(display_name)')
-      .eq('post_id', post.id).is('deleted_at', null).order('created_at').limit(100);
-    if (err) setError(frError(err)); else setComments((data ?? []) as unknown as Comment[]);
-  }
-  useEffect(() => { void loadReactions(); }, [post.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function react(kind: string) {
-    setError('');
-    const mine = reactions.find(r => r.user_id === userId);
-    if (mine) {
-      const { error: err } = await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-      if (err) { setError(frError(err)); return; }
-    }
-    if (!mine || mine.reaction !== kind) {
-      const { error: err } = await supabase.from('reactions').insert({ post_id: post.id, user_id: userId, reaction: kind });
-      if (err) { setError(frError(err)); }
-    }
-    void loadReactions();
-  }
-
-  async function togglePin() {
-    setError('');
-    const next = !pinned;
-    setPinned(next);
-    const { error: err } = await supabase.rpc('komya_toggle_pin', { p_pid: post.id });
-    if (err) { setPinned(!next); setError(frError(err)); }
-  }
-
-  async function addComment(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('comments').insert({ post_id: post.id, author_id: userId, body: draft.trim() });
-    if (err) setError(frError(err)); else { setDraft(''); void loadComments(); }
-  }
-  async function removeComment(id: string) {
-    const { error: err } = await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-    if (err) setError(frError(err)); else setComments(c => (c ?? []).filter(x => x.id !== id));
-  }
-
-  const mine = reactions.find(r => r.user_id === userId)?.reaction;
-  return (
-    <article className="card">
-      <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><Avatar name={post.profiles?.display_name ?? 'M'} url={post.profiles?.avatar_url} size={36} /><b>{post.profiles?.display_name ?? 'Membre KOMYA'}</b>{pinned && <small>📌 épinglé</small>}</p> {post.category && <small>{post.category}</small>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{post.body}</p>
-      <Attachments postId={post.id} />
-      <small>{new Date(post.created_at).toLocaleString('fr-FR')}</small>
-      <div className="row">
-        {REACTIONS.map(([k, label]) => (
-          <button key={k} className={mine === k ? '' : 'secondary'} onClick={() => void react(k)}>
-            {label} {reactions.filter(r => r.reaction === k).length || ''}
-          </button>
-        ))}
-        <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>Commentaires</button>
-        {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
-        {(post.author_id === userId || canModerate)
-          ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
-          : <ReportButton userId={userId} targetType="post" targetId={post.id} />}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {comments && (
-        <div className="comments">
-          {comments.length === 0 && <small>Aucun commentaire.</small>}
-          {comments.map(c => (
-            <p key={c.id}>
-              <b>{c.profiles?.display_name ?? 'Membre KOMYA'}</b> : {c.body}{' '}
-              {c.author_id === userId
-                ? <button className="secondary" onClick={() => void removeComment(c.id)}>Supprimer</button>
-                : <ReportButton userId={userId} targetType="comment" targetId={c.id} />}
-            </p>
-          ))}
-          <form onSubmit={e => void addComment(e)}>
-            <input aria-label="Votre commentaire" placeholder="Votre commentaire" maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} />
-            <button disabled={!draft.trim()}>Commenter</button>
-          </form>
-        </div>
-      )}
-    </article>
-  );
-}
-```
-
-
-===== FICHIER : src/components/NetworkView.tsx =====
+= FICHIER : src/components/NetworkView.tsx =====
 ```tsx
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
@@ -403,9 +237,7 @@ export default function NetworkView({ network, userId, myRole, onBack }: { netwo
   );
 }
 ```
-
-
-===== FICHIER : supabase/migrations/0007_komya_social_admin.sql =====
+= FICHIER : supabase/migrations/0007_komya_social_admin.sql =====
 ```sql
 -- 0007 : épinglage des publications, suppression de réseau
 alter table public.posts add column if not exists pinned boolean not null default false;
@@ -459,9 +291,7 @@ begin
   delete from public.networks where id = p_nid;
 end $$;
 ```
-
-
-===== FICHIER : supabase/migrations/0008_komya_statuses.sql =====
+= FICHIER : supabase/migrations/0008_komya_statuses.sql =====
 ```sql
 -- 0008 : statuts éphémères (24 h, 5 actifs maximum par membre) — table conservée, interface retirée en v1.3
 create table if not exists public.statuses(
@@ -488,9 +318,7 @@ create policy komya_statuses_delete on public.statuses for delete to authenticat
 
 create index if not exists komya_statuses_expires_idx on public.statuses(expires_at);
 ```
-
-
-===== FICHIER : supabase/migrations/0009_komya_cleanup_resources.sql =====
+= FICHIER : supabase/migrations/0009_komya_cleanup_resources.sql =====
 ```sql
 -- 0009 : nettoyage du catalogue — ne garder que Trakki et SikaBoss
 do $$ begin
@@ -505,9 +333,7 @@ do $$ begin
   delete from public.resources where lower(title) not like '%trakki%' and lower(title) not like '%sikaboss%';
 end $$;
 ```
-
-
-===== FICHIER : supabase/migrations/0010_komya_lives.sql =====
+= FICHIER : supabase/migrations/0010_komya_lives.sql =====
 ```sql
 -- 0010 : Directs KOMYA (salons en temps réel, sans vidéo — adapté aux connexions faibles)
 create table if not exists public.lives(
@@ -555,9 +381,7 @@ exception when duplicate_object then null;
   when undefined_object then null;
 end $$;
 ```
-
-
-===== FICHIER : supabase/functions/delete-account/index.ts =====
+= FICHIER : supabase/functions/delete-account/index.ts =====
 ```ts
 // Edge Function : supprime définitivement le compte de l'appelant (auth + données en cascade).
 // Déjà déployée par l'administrateur. Nom : delete-account
@@ -599,149 +423,7 @@ Deno.serve(async (req) => {
   }
 });
 ```
-
-===== FICHIER : src/App.tsx =====
-```tsx
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited, setResourcesVisited] = useState(false);
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-    void supabase.rpc('komya_mark_delivered');
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => { if ((payload.new as { sender_id?: string }).sender_id !== uid) void supabase.rpc('komya_mark_delivered'); })
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')}>💬</button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-```
-
-===== FICHIER : src/components/Onboarding.tsx =====
+= FICHIER : src/components/Onboarding.tsx =====
 ```tsx
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
@@ -804,45 +486,7 @@ export default function Onboarding({ userId, resourcesVisited, go }: { userId: s
   );
 }
 ```
-
-===== FICHIER : src/components/InstallPrompt.tsx =====
-```tsx
-import { useEffect, useState } from 'react';
-
-type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
-
-export default function InstallPrompt() {
-  const [evt, setEvt] = useState<BIPEvent | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
-  useEffect(() => {
-    const h = (e: Event) => { e.preventDefault(); setEvt(e as BIPEvent); };
-    window.addEventListener('beforeinstallprompt', h);
-    return () => window.removeEventListener('beforeinstallprompt', h);
-  }, []);
-
-  if (standalone || hidden) return null;
-
-  return (
-    <div className="card">
-      <b>📲 Installer KOMYA sur ton téléphone</b>
-      <p><small>Pour ouvrir KOMYA comme une vraie application, depuis ton écran d'accueil.</small></p>
-      {evt ? (
-        <p><button onClick={() => void evt.prompt().then(() => setEvt(null))}>Installer l'application</button></p>
-      ) : ios ? (
-        <p><small>Sur iPhone : touchez le bouton Partager puis « Sur l'écran d'accueil ».</small></p>
-      ) : (
-        <p><small>Sur Android : ouvre le menu ⋮ de Chrome (en haut à droite) puis touchez « Installer l'application » ou « Ajouter à l'écran d'accueil ».</small></p>
-      )}
-      <button className="secondary" onClick={() => setHidden(true)}>Plus tard</button>
-    </div>
-  );
-}
-```
-
-===== FICHIER : src/components/AuthScreen.tsx =====
+= FICHIER : src/components/AuthScreen.tsx =====
 ```tsx
 import type { FormEvent } from 'react';
 import { useState } from 'react';
@@ -927,8 +571,7 @@ export default function AuthScreen({ recovery, onDone }: { recovery: boolean; on
   );
 }
 ```
-
-===== FICHIER : src/components/Notifications.tsx =====
+= FICHIER : src/components/Notifications.tsx =====
 ```tsx
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
@@ -979,8 +622,7 @@ export default function Notifications({ userId, onChange }: { userId: string; on
   );
 }
 ```
-
-===== FICHIER : src/lib/image.ts =====
+= FICHIER : src/lib/image.ts =====
 ```ts
 export const MAX_FILE = 1572864; // 1,5 Mo
 export const MAX_POST = 3000;
@@ -1037,2022 +679,7 @@ export async function compressAvatar(file: File): Promise<File> {
 
 export const compressSquare = compressAvatar;
 ```
-
-
-===== FICHIER : src/components/InstallPrompt.tsx =====
-import { useEffect, useState } from 'react';
-
-type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
-
-export default function InstallPrompt() {
-  const [evt, setEvt] = useState<BIPEvent | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
-  useEffect(() => {
-    const h = (e: Event) => { e.preventDefault(); setEvt(e as BIPEvent); };
-    window.addEventListener('beforeinstallprompt', h);
-    return () => window.removeEventListener('beforeinstallprompt', h);
-  }, []);
-
-  if (standalone || hidden) return null;
-
-  if (!evt && !ios) return null;
-
-  return (
-    <div className="card" style={{ border: '1px solid #10b981', backgroundColor: '#f0fdf4', marginBottom: '16px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-        <div>
-          <b>📲 Installer KOMYA</b>
-          <p style={{ margin: '4px 0 0', fontSize: '0.85em', color: '#666' }}>
-            {evt ? "Ajoute l'application à ton écran d'accueil." : "Appuie sur Partager ↗️ puis « Sur l'écran d'accueil »."}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          {evt && (
-            <button onClick={() => void evt.prompt().then(() => setEvt(null))} style={{ padding: '8px 12px', background: '#10b981', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
-              Installer
-            </button>
-          )}
-          <button className="secondary" onClick={() => setHidden(true)} style={{ padding: '8px 12px', background: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-            Plus tard
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-===== FICHIER : src/components/Messages.tsx =====
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { INTRO_CTXS } from '../lib/format';
-
-type Conv = { id: string; otherId: string; name: string; status: string; requesterId: string | null; expiresAt: string | null; context: string | null };
-type Msg = { id: string; sender_id: string; body: string; created_at: string; delivered_at: string | null; read_at: string | null };
-type Found = { id: string; display_name: string };
-
-const effective = (c: Conv) => (c.status === 'pending' && c.expiresAt && new Date(c.expiresAt) < new Date() ? 'expired' : c.status);
-
-function Thread({ conv, userId, onBack, onChanged }: { conv: Conv; userId: string; onBack: () => void; onChanged: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [status, setStatus] = useState(effective(conv));
-  const [isBlocked, setIsBlocked] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
-  const mineRequest = conv.requesterId === userId;
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('messages').select('id,sender_id,body,created_at,delivered_at,read_at')
-      .eq('conversation_id', conv.id).order('created_at').limit(200);
-    if (err) { setError(frError(err)); return; }
-    setMsgs((data ?? []) as Msg[]);
-    void supabase.rpc('komya_mark_read', { cid: conv.id });
-  }, [conv.id]);
-
-  useEffect(() => {
-    void supabase.from('blocks').select('id').eq('blocker_id', userId).eq('blocked_id', conv.otherId).maybeSingle()
-      .then(({ data }) => setIsBlocked(!!data));
-  }, [userId, conv.otherId]);
-
-  useEffect(() => {
-    void load();
-    const ch = supabase.channel(`msg-${conv.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conv.id}` }, () => void load())
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); };
-  }, [conv.id, load]);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
-
-  const canSend = status === 'active' || (status === 'pending' && mineRequest && msgs.length === 0);
-
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
-    if (!body) return;
-    const { error: err } = await supabase.from('messages').insert({ conversation_id: conv.id, sender_id: userId, body });
-    if (err) setError(frError(err)); else { setDraft(''); setError(''); void load(); }
-  }
-  async function respond(accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: conv.id, accept });
-    if (err) { setError(frError(err)); return; }
-    setStatus(accept ? 'active' : 'declined'); onChanged();
-  }
-  async function block() {
-    const { error: err } = await supabase.from('blocks').insert({ blocker_id: userId, blocked_id: conv.otherId });
-    if (err) setError(frError(err)); 
-    else { setInfo('Membre bloqué : il ne peut plus vous écrire.'); setIsBlocked(true); }
-  }
-  async function unblock() {
-    const { error: err } = await supabase.from('blocks').delete().eq('blocker_id', userId).eq('blocked_id', conv.otherId);
-    if (err) setError(frError(err)); 
-    else { setInfo('Membre débloqué : vous pouvez à nouveau échanger.'); setIsBlocked(false); }
-  }
-
-  return (
-    <>
-      <button className="secondary" onClick={onBack}>← Messages</button>
-      <h2>{conv.name}</h2>
-      {conv.context && <p><small>Motif : {conv.context}</small></p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p role="status">{info}</p>}
-      {status === 'pending' && !mineRequest && (
-        <div className="card">
-          <b>{conv.name} souhaite vous écrire</b>
-          <p><small>Vous ne partagez pas encore de réseau. Acceptez pour démarrer la conversation.</small></p>
-          <div className="row"><button onClick={() => void respond(true)}>Accepter</button><button className="secondary" onClick={() => void respond(false)}>Refuser</button></div>
-        </div>
-      )}
-      <div className="thread">
-        {msgs.length === 0 && <p>{canSend ? 'Présentez-vous en un message : le membre pourra accepter votre demande.' : 'Aucun message.'}</p>}
-        {msgs.map(m => (
-          <div key={m.id} className={m.sender_id === userId ? 'bubble me' : 'bubble'}>
-            {m.body}<small>{new Date(m.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{m.sender_id === userId && <span className={m.read_at ? 'tick read' : 'tick'} title={m.read_at ? 'Lu' : m.delivered_at ? 'Reçu' : 'Envoyé'} aria-label={m.read_at ? 'Message lu' : m.delivered_at ? 'Message reçu' : 'Message envoyé'}>{m.delivered_at || m.read_at ? ' ✓✓' : ' ✓'}</span>}</small>
-          </div>
-        ))}
-        <div ref={bottom} />
-      </div>
-      {status === 'pending' && mineRequest && msgs.length > 0 && <p><small>Demande envoyée. Vous pourrez continuer dès que {conv.name} l’aura acceptée.</small></p>}
-      {status === 'declined' && <p><small>Cette demande a été déclinée.</small></p>}
-      {status === 'expired' && <p><small>Cette demande a expiré.</small></p>}
-      {canSend && (
-        <form className="composer" onSubmit={e => void send(e)}>
-          <input aria-label="Votre message" placeholder="Votre message" maxLength={5000} value={draft} onChange={e => setDraft(e.target.value)} />
-          <button disabled={!draft.trim()}>Envoyer</button>
-        </form>
-      )}
-      
-      {isBlocked ? (
-        <button className="secondary" onClick={() => void unblock()}>Débloquer ce membre</button>
-      ) : (
-        <button className="secondary" onClick={() => void block()}>Bloquer ce membre</button>
-      )}
-    </>
-  );
-}
-
-export default function Messages({ userId }: { userId: string }) {
-  const [convs, setConvs] = useState<Conv[]>([]);
-  const [open, setOpen] = useState<Conv | null>(null);
-  const [search, setSearch] = useState('');
-  const [reason, setReason] = useState(INTRO_CTXS[0]);
-  const [found, setFound] = useState<Found[]>([]);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    const mine = await supabase.from('conversation_members').select('conversation_id').eq('user_id', userId);
-    if (mine.error) { setError(frError(mine.error)); return; }
-    const ids = (mine.data ?? []).map(r => r.conversation_id as string);
-    if (ids.length === 0) { setConvs([]); return; }
-    const [cs, others] = await Promise.all([
-      supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
-      supabase.from('conversation_members').select('conversation_id,user_id,profiles(display_name)').in('conversation_id', ids).neq('user_id', userId),
-    ]);
-    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); return; }
-    const meta = new Map((cs.data ?? []).map(c => [c.id as string, c]));
-    setConvs((others.data ?? []).map(o => {
-      const c = meta.get(o.conversation_id as string);
-      return {
-        id: o.conversation_id as string, otherId: o.user_id as string,
-        name: (o.profiles as unknown as { display_name: string } | null)?.display_name ?? 'Membre KOMYA',
-        status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? null,
-        expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null,
-      };
-    }));
-  }, [userId]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function find() {
-    const term = search.trim().replace(/[%_]/g, '');
-    if (!term) return;
-    const { data, error: err } = await supabase.from('profiles').select('id,display_name').ilike('display_name', `%${term}%`).neq('id', userId).limit(8);
-    if (err) setError(frError(err)); else setFound((data ?? []) as Found[]);
-  }
-  async function start(f: Found) {
-    const { data, error: err } = await supabase.rpc('komya_start_conversation', { other: f.id, ctx: reason.trim() || null });
-    if (err) { setError(frError(err)); return; }
-    const cid = data as string;
-    const { data: c } = await supabase.from('conversations').select('status,requester_id,expires_at,context').eq('id', cid).single();
-    setOpen({ id: cid, otherId: f.id, name: f.display_name, status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? userId,
-      expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null });
-    setFound([]); setSearch(''); setReason(INTRO_CTXS[0]); void load();
-  }
-  async function respond(c: Conv, accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: c.id, accept });
-    if (err) setError(frError(err)); else void load();
-  }
-
-  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); }} onChanged={() => void load()} />;
-
-  const received = convs.filter(c => effective(c) === 'pending' && c.requesterId !== userId);
-  const active = convs.filter(c => effective(c) === 'active');
-  const sent = convs.filter(c => ['pending', 'expired'].includes(effective(c)) && c.requesterId === userId);
-  return (
-    <>
-      <h2>Messages</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="card">
-        <b>Nouvelle conversation</b>
-        <input aria-label="Nom du membre" placeholder="Rechercher un membre" value={search} onChange={e => setSearch(e.target.value)} />
-        <select aria-label="Motif" value={reason} onChange={e => setReason(e.target.value)}>{INTRO_CTXS.map(c => <option key={c}>{c}</option>)}</select>
-        <button className="secondary" onClick={() => void find()}>Rechercher</button>
-        <p><small>Si vous partagez un réseau, la conversation démarre tout de suite. Sinon, le membre doit d’abord accepter votre demande (valable 7 jours).</small></p>
-        {found.map(f => <p key={f.id}>{f.display_name} <button onClick={() => void start(f)}>Écrire</button></p>)}
-      </div>
-      {received.length > 0 && <h3>Demandes reçues</h3>}
-      {received.map(c => (
-        <div className="card" key={c.id}>
-          <b>{c.name}</b>{c.context && <p><small>{c.context}</small></p>}
-          <div className="row">
-            <button onClick={() => setOpen(c)}>Lire</button>
-            <button onClick={() => void respond(c, true)}>Accepter</button>
-            <button className="secondary" onClick={() => void respond(c, false)}>Refuser</button>
-          </div>
-        </div>
-      ))}
-      <h3>Conversations</h3>
-      {active.length === 0 && <p>Aucune conversation pour le moment.</p>}
-      {active.map(c => <div className="card" key={c.id}><b>{c.name}</b> <button onClick={() => setOpen(c)}>Ouvrir</button></div>)}
-      {sent.length > 0 && <h3>Demandes envoyées</h3>}
-      {sent.map(c => (
-        <div className="card" key={c.id}><b>{c.name}</b>{' '}
-          <small>{effective(c) === 'expired' ? 'Expirée' : `En attente jusqu’au ${new Date(c.expiresAt ?? Date.now()).toLocaleDateString('fr-FR')}`}</small>{' '}
-          <button className="secondary" onClick={() => setOpen(c)}>Ouvrir</button></div>
-      ))}
-    </>
-  );
-}
-
-===== FICHIER : src/App.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited] = useState(false);
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-    void supabase.rpc('komya_mark_delivered');
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => { if ((payload.new as { sender_id?: string }).sender_id !== uid) void supabase.rpc('komya_mark_delivered'); })
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')}>💬</button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-
-===== FICHIER : src/components/Messages.tsx =====
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { INTRO_CTXS } from '../lib/format';
-
-type Conv = { id: string; otherId: string; name: string; status: string; requesterId: string | null; expiresAt: string | null; context: string | null };
-type Msg = { id: string; sender_id: string; body: string; created_at: string; delivered_at: string | null; read_at: string | null };
-type Found = { id: string; display_name: string };
-
-const effective = (c: Conv) => (c.status === 'pending' && c.expiresAt && new Date(c.expiresAt) < new Date() ? 'expired' : c.status);
-
-function Thread({ conv, userId, onBack, onChanged }: { conv: Conv; userId: string; onBack: () => void; onChanged: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [status, setStatus] = useState(effective(conv));
-  const [isBlocked, setIsBlocked] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
-  const mineRequest = conv.requesterId === userId;
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('messages').select('id,sender_id,body,created_at,delivered_at,read_at')
-      .eq('conversation_id', conv.id).order('created_at').limit(200);
-    if (err) { setError(frError(err)); return; }
-    setMsgs((data ?? []) as Msg[]);
-    void supabase.rpc('komya_mark_read', { cid: conv.id });
-  }, [conv.id]);
-
-  useEffect(() => {
-    void supabase.from('blocks').select('id').eq('blocker_id', userId).eq('blocked_id', conv.otherId).maybeSingle()
-      .then(({ data, error }) => {
-        if (error) console.error("Erreur check block:", error);
-        setIsBlocked(!!data);
-      });
-  }, [userId, conv.otherId]);
-
-  useEffect(() => {
-    void load();
-    const ch = supabase.channel(`msg-${conv.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conv.id}` }, () => void load())
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); };
-  }, [conv.id, load]);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
-
-  const canSend = status === 'active' || (status === 'pending' && mineRequest && msgs.length === 0);
-
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
-    if (!body) return;
-    const { error: err } = await supabase.from('messages').insert({ conversation_id: conv.id, sender_id: userId, body });
-    if (err) setError(frError(err)); else { setDraft(''); setError(''); void load(); }
-  }
-  async function respond(accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: conv.id, accept });
-    if (err) { setError(frError(err)); return; }
-    setStatus(accept ? 'active' : 'declined'); onChanged();
-  }
-  async function block() {
-    setError(''); setInfo('');
-    const { error: err } = await supabase.from('blocks').insert({ blocker_id: userId, blocked_id: conv.otherId });
-    if (err) {
-      if (err.code === '23505') { setIsBlocked(true); setInfo('Membre déjà bloqué.'); } 
-      else { setError(frError(err)); }
-    } else { setInfo('Membre bloqué : il ne peut plus vous écrire.'); setIsBlocked(true); }
-  }
-
-  async function unblock() {
-    setError(''); setInfo('');
-    const { data, error: err } = await supabase.from('blocks')
-      .delete()
-      .eq('blocker_id', userId)
-      .eq('blocked_id', conv.otherId)
-      .select();
-
-    if (err) {
-      setError(frError(err)); 
-    } else if (!data || data.length === 0) {
-      setError("Erreur : Impossible de débloquer (droits insuffisants).");
-    } else { 
-      setInfo('Membre débloqué : vous pouvez à nouveau échanger.'); 
-      setIsBlocked(false); 
-    }
-  }
-
-  return (
-    <>
-      <button className="secondary" onClick={onBack}>← Messages</button>
-      <h2>{conv.name}</h2>
-      {conv.context && <p><small>Motif : {conv.context}</small></p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p role="status">{info}</p>}
-      {status === 'pending' && !mineRequest && (
-        <div className="card">
-          <b>{conv.name} souhaite vous écrire</b>
-          <p><small>Vous ne partagez pas encore de réseau. Acceptez pour démarrer la conversation.</small></p>
-          <div className="row"><button onClick={() => void respond(true)}>Accepter</button><button className="secondary" onClick={() => void respond(false)}>Refuser</button></div>
-        </div>
-      )}
-      <div className="thread">
-        {msgs.length === 0 && <p>{canSend ? 'Présentez-vous en un message : le membre pourra accepter votre demande.' : 'Aucun message.'}</p>}
-        {msgs.map(m => (
-          <div key={m.id} className={m.sender_id === userId ? 'bubble me' : 'bubble'}>
-            {m.body}<small>{new Date(m.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{m.sender_id === userId && <span className={m.read_at ? 'tick read' : 'tick'} title={m.read_at ? 'Lu' : m.delivered_at ? 'Reçu' : 'Envoyé'} aria-label={m.read_at ? 'Message lu' : m.delivered_at ? 'Message reçu' : 'Message envoyé'}>{m.delivered_at || m.read_at ? ' ✓✓' : ' ✓'}</span>}</small>
-          </div>
-        ))}
-        <div ref={bottom} />
-      </div>
-      {status === 'pending' && mineRequest && msgs.length > 0 && <p><small>Demande envoyée. Vous pourrez continuer dès que {conv.name} l’aura acceptée.</small></p>}
-      {status === 'declined' && <p><small>Cette demande a été déclinée.</small></p>}
-      {status === 'expired' && <p><small>Cette demande a expiré.</small></p>}
-      {canSend && (
-        <form className="composer" onSubmit={e => void send(e)}>
-          <input aria-label="Votre message" placeholder="Votre message" maxLength={5000} value={draft} onChange={e => setDraft(e.target.value)} />
-          <button disabled={!draft.trim()}>Envoyer</button>
-        </form>
-      )}
-      
-      {isBlocked ? (
-        <button className="secondary" onClick={() => void unblock()}>Débloquer ce membre</button>
-      ) : (
-        <button className="secondary" onClick={() => void block()}>Bloquer ce membre</button>
-      )}
-    </>
-  );
-}
-
-export default function Messages({ userId }: { userId: string }) {
-  const [convs, setConvs] = useState<Conv[]>([]);
-  const [open, setOpen] = useState<Conv | null>(null);
-  const [search, setSearch] = useState('');
-  const [reason, setReason] = useState(INTRO_CTXS[0]);
-  const [found, setFound] = useState<Found[]>([]);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    const mine = await supabase.from('conversation_members').select('conversation_id').eq('user_id', userId);
-    if (mine.error) { setError(frError(mine.error)); return; }
-    const ids = (mine.data ?? []).map(r => r.conversation_id as string);
-    if (ids.length === 0) { setConvs([]); return; }
-    const [cs, others] = await Promise.all([
-      supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
-      supabase.from('conversation_members').select('conversation_id,user_id,profiles(display_name)').in('id', ids).neq('user_id', userId),
-    ]);
-    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); return; }
-    const meta = new Map((cs.data ?? []).map(c => [c.id as string, c]));
-    setConvs((others.data ?? []).map(o => {
-      const c = meta.get(o.conversation_id as string);
-      return {
-        id: o.conversation_id as string, otherId: o.user_id as string,
-        name: (o.profiles as unknown as { display_name: string } | null)?.display_name ?? 'Membre KOMYA',
-        status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? null,
-        expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null,
-      };
-    }));
-  }, [userId]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function find() {
-    const term = search.trim().replace(/[%_]/g, '');
-    if (!term) return;
-    const { data, error: err } = await supabase.from('profiles').select('id,display_name').ilike('display_name', `%${term}%`).neq('id', userId).limit(8);
-    if (err) setError(frError(err)); else setFound((data ?? []) as Found[]);
-  }
-  async function start(f: Found) {
-    const { data, error: err } = await supabase.rpc('komya_start_conversation', { other: f.id, ctx: reason.trim() || null });
-    if (err) { setError(frError(err)); return; }
-    const cid = data as string;
-    const { data: c } = await supabase.from('conversations').select('status,requester_id,expires_at,context').eq('id', cid).single();
-    setOpen({ id: cid, otherId: f.id, name: f.display_name, status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? userId,
-      expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null });
-    setFound([]); setSearch(''); setReason(INTRO_CTXS[0]); void load();
-  }
-  async function respond(c: Conv, accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: c.id, accept });
-    if (err) setError(frError(err)); else void load();
-  }
-
-  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); }} onChanged={() => void load()} />;
-
-  const received = convs.filter(c => effective(c) === 'pending' && c.requesterId !== userId);
-  const active = convs.filter(c => effective(c) === 'active');
-  const sent = convs.filter(c => ['pending', 'expired'].includes(effective(c)) && c.requesterId === userId);
-  return (
-    <>
-      <h2>Messages</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="card">
-        <b>Nouvelle conversation</b>
-        <input aria-label="Nom du membre" placeholder="Rechercher un membre" value={search} onChange={e => setSearch(e.target.value)} />
-        <select aria-label="Motif" value={reason} onChange={e => setReason(e.target.value)}>{INTRO_CTXS.map(c => <option key={c}>{c}</option>)}</select>
-        <button className="secondary" onClick={() => void find()}>Rechercher</button>
-        <p><small>Si vous partagez un réseau, la conversation démarre tout de suite. Sinon, le membre doit d’abord accepter votre demande (valable 7 jours).</small></p>
-        {found.map(f => <p key={f.id}>{f.display_name} <button onClick={() => void start(f)}>Écrire</button></p>)}
-      </div>
-      {received.length > 0 && <h3>Demandes reçues</h3>}
-      {received.map(c => (
-        <div className="card" key={c.id}>
-          <b>{c.name}</b>{c.context && <p><small>{c.context}</small></p>}
-          <div className="row">
-            <button onClick={() => setOpen(c)}>Lire</button>
-            <button onClick={() => void respond(c, true)}>Accepter</button>
-            <button className="secondary" onClick={() => void respond(c, false)}>Refuser</button>
-          </div>
-        </div>
-      ))}
-      <h3>Conversations</h3>
-      {active.length === 0 && <p>Aucune conversation pour le moment.</p>}
-      {active.map(c => <div className="card" key={c.id}><b>{c.name}</b> <button onClick={() => setOpen(c)}>Ouvrir</button></div>)}
-      {sent.length > 0 && <h3>Demandes envoyées</h3>}
-      {sent.map(c => (
-        <div className="card" key={c.id}><b>{c.name}</b>{' '}
-          <small>{effective(c) === 'expired' ? 'Expirée' : `En attente jusqu’au ${new Date(c.expiresAt ?? Date.now()).toLocaleDateString('fr-FR')}`}</small>{' '}
-          <button className="secondary" onClick={() => setOpen(c)}>Ouvrir</button></div>
-      ))}
-    </>
-  );
-}
-
-===== FICHIER : src/components/PostCard.tsx =====
-import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import ReportButton from './ReportButton';
-import Attachments from './Attachments';
-import Avatar from './Avatar';
-
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; pinned?: boolean; views?: number; profiles: { display_name: string; avatar_url?: string | null } | null };
-type Comment = { id: string; body: string; created_at: string; author_id: string; profiles: { display_name: string } | null };
-type Reaction = { user_id: string; reaction: string };
-
-const REACTIONS: [string, string, string][] = [
-  ['like', '❤️', 'J’aime'], 
-  ['bravo', '👏', 'Bravo'], 
-  ['idea', '💡', 'Inspirant'], 
-  ['support', '🤝', 'Soutien']
-];
-
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
-  const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [comments, setComments] = useState<Comment[] | null>(null);
-  const [commentsCount, setCommentsCount] = useState(0);
-  const [viewsCount, setViewsCount] = useState(post.views || 0);
-  const [showReactions, setShowReactions] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [pinned, setPinned] = useState(!!post.pinned);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    
-    async function init() {
-      const { data: rData } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-      if (isMounted && rData) setReactions(rData as Reaction[]);
-
-      const { count } = await supabase.from('comments').select('*', { count: 'exact', head: true }).eq('post_id', post.id).is('deleted_at', null);
-      if (isMounted) setCommentsCount(count || 0);
-
-      await supabase.rpc('komya_increment_post_view', { p_id: post.id });
-      if (isMounted) setViewsCount(prev => prev + 1);
-    }
-
-    void init();
-    return () => { isMounted = false; };
-  }, [post.id]);
-
-  async function loadComments() {
-    const { data, error: err } = await supabase.from('comments').select('id,body,created_at,author_id,profiles(display_name)')
-      .eq('post_id', post.id).is('deleted_at', null).order('created_at').limit(100);
-    if (err) setError(frError(err)); 
-    else {
-      setComments((data ?? []) as unknown as Comment[]);
-      setCommentsCount((data ?? []).length);
-    }
-  }
-
-  async function react(kind: string) {
-    setError('');
-    const mine = reactions.find(r => r.user_id === userId);
-    
-    if (mine && mine.reaction === kind) {
-      await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-    } else {
-      if (mine) await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-      await supabase.from('reactions').insert({ post_id: post.id, user_id: userId, reaction: kind });
-    }
-    
-    const { data } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-    setReactions((data ?? []) as Reaction[]);
-    setShowReactions(false);
-  }
-
-  async function share() {
-    const url = window.location.origin + '?post=' + post.id;
-    const shareData = {
-      title: 'Publication KOMYA',
-      text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''),
-      url: url,
-    };
-
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        console.log('Partage annulé');
-      }
-    } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  async function togglePin() {
-    setError('');
-    const next = !pinned;
-    setPinned(next);
-    const { error: err } = await supabase.rpc('komya_toggle_pin', { p_pid: post.id });
-    if (err) { setPinned(!next); setError(frError(err)); }
-  }
-
-  async function addComment(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('comments').insert({ post_id: post.id, author_id: userId, body: draft.trim() });
-    if (err) setError(frError(err)); 
-    else { setDraft(''); void loadComments(); }
-  }
-
-  async function removeComment(id: string) {
-    const { error: err } = await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-    if (err) setError(frError(err)); else void loadComments();
-  }
-
-  const mine = reactions.find(r => r.user_id === userId)?.reaction;
-  const totalReactions = reactions.length;
-  const myReactionEmoji = REACTIONS.find(r => r[0] === mine)?.[1];
-
-  return (
-    <article className="card">
-      <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-        <Avatar name={post.profiles?.display_name ?? 'M'} url={post.profiles?.avatar_url} size={36} />
-        <b>{post.profiles?.display_name ?? 'Membre KOMYA'}</b>
-        {pinned && <small>📌 épinglé</small>}
-      </p> 
-      {post.category && <small>{post.category}</small>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{post.body}</p>
-      <Attachments postId={post.id} />
-      
-      <div style={{ display: 'flex', gap: 12, fontSize: '0.8em', color: '#666', marginTop: 8 }}>
-        <span>{new Date(post.created_at).toLocaleString('fr-FR')}</span>
-        <span>👁️ {viewsCount} vues</span>
-        <span>💬 {commentsCount} commentaires</span>
-      </div>
-
-      <div className="row" style={{ marginTop: 8, position: 'relative' }}>
-        
-        <div style={{ position: 'relative' }}>
-          <button className={mine ? '' : 'secondary'} onClick={() => setShowReactions(!showReactions)}>
-            {mine ? `${myReactionEmoji} ${totalReactions}` : `👍 Réagir ${totalReactions || ''}`}
-          </button>
-          
-          {showReactions && (
-            <div style={{ 
-              position: 'absolute', bottom: '100%', left: 0, marginBottom: 8, 
-              background: 'white', border: '1px solid #ddd', borderRadius: 24, 
-              padding: '8px 12px', display: 'flex', gap: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 10 
-            }}>
-              {REACTIONS.map(([k, emoji, label]) => (
-                <button key={k} onClick={() => void react(k)} title={label} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', padding: 0 }}>
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
-        <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
-
-        {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
-        {(post.author_id === userId || canModerate)
-          ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
-          : <ReportButton userId={userId} targetType="post" targetId={post.id} />}
-      </div>
-
-      {error && <p className="error" role="alert">{error}</p>}
-      
-      {comments && (
-        <div className="comments">
-          {comments.length === 0 && <small>Aucun commentaire.</small>}
-          {comments.map(c => (
-            <p key={c.id}>
-              <b>{c.profiles?.display_name ?? 'Membre KOMYA'}</b> : {c.body}{' '}
-              {c.author_id === userId
-                ? <button className="secondary" onClick={() => void removeComment(c.id)}>Supprimer</button>
-                : <ReportButton userId={userId} targetType="comment" targetId={c.id} />}
-            </p>
-          ))}
-          <form onSubmit={e => void addComment(e)}>
-            <input aria-label="Votre commentaire" placeholder="Votre commentaire" maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} />
-            <button disabled={!draft.trim()}>Commenter</button>
-          </form>
-        </div>
-      )}
-    </article>
-  );
-}
-
-===== FICHIER : src/components/PostCard.tsx =====
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import ReportButton from './ReportButton';
-import Attachments from './Attachments';
-import Avatar from './Avatar';
-
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; pinned?: boolean; views?: number; profiles: { display_name: string; avatar_url?: string | null } | null };
-type Comment = { id: string; body: string; created_at: string; author_id: string; profiles: { display_name: string } | null };
-type Reaction = { user_id: string; reaction: string };
-
-const REACTIONS: [string, string, string][] = [
-  ['like', '❤️', 'J’aime'], 
-  ['bravo', '👏', 'Bravo'], 
-  ['idea', '💡', 'Inspirant'], 
-  ['support', '🤝', 'Soutien']
-];
-
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
-  const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [comments, setComments] = useState<Comment[] | null>(null);
-  const [commentsCount, setCommentsCount] = useState(0);
-  const [viewsCount, setViewsCount] = useState(post.views || 0);
-  const [showReactions, setShowReactions] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [pinned, setPinned] = useState(!!post.pinned);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    
-    async function init() {
-      const { data: rData } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-      if (isMounted && rData) setReactions(rData as Reaction[]);
-
-      const { count } = await supabase.from('comments').select('*', { count: 'exact', head: true }).eq('post_id', post.id).is('deleted_at', null);
-      if (isMounted) setCommentsCount(count || 0);
-
-      await supabase.rpc('komya_increment_post_view', { p_id: post.id });
-      if (isMounted) setViewsCount(prev => prev + 1);
-    }
-
-    void init();
-    return () => { isMounted = false; };
-  }, [post.id]);
-
-  async function loadComments() {
-    const { data, error: err } = await supabase.from('comments').select('id,body,created_at,author_id,profiles(display_name)')
-      .eq('post_id', post.id).is('deleted_at', null).order('created_at').limit(100);
-    if (err) setError(frError(err)); 
-    else {
-      setComments((data ?? []) as unknown as Comment[]);
-      setCommentsCount((data ?? []).length);
-    }
-  }
-
-  async function react(kind: string) {
-    setError('');
-    const mine = reactions.find(r => r.user_id === userId);
-    
-    if (mine && mine.reaction === kind) {
-      await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-    } else {
-      if (mine) await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-      await supabase.from('reactions').insert({ post_id: post.id, user_id: userId, reaction: kind });
-    }
-    
-    const { data } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-    setReactions((data ?? []) as Reaction[]);
-    setShowReactions(false);
-  }
-
-  async function share() {
-    const url = window.location.origin + '?post=' + post.id;
-    const shareData = {
-      title: 'Publication KOMYA',
-      text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''),
-      url: url,
-    };
-
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        console.log('Partage annulé');
-      }
-    } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  async function togglePin() {
-    setError('');
-    const next = !pinned;
-    setPinned(next);
-    const { error: err } = await supabase.rpc('komya_toggle_pin', { p_pid: post.id });
-    if (err) { setPinned(!next); setError(frError(err)); }
-  }
-
-  async function addComment(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('comments').insert({ post_id: post.id, author_id: userId, body: draft.trim() });
-    if (err) setError(frError(err)); 
-    else { setDraft(''); void loadComments(); }
-  }
-
-  async function removeComment(id: string) {
-    const { error: err } = await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-    if (err) setError(frError(err)); else void loadComments();
-  }
-
-  const mine = reactions.find(r => r.user_id === userId)?.reaction;
-  const totalReactions = reactions.length;
-  const myReactionEmoji = REACTIONS.find(r => r[0] === mine)?.[1];
-
-  return (
-    <article className="card">
-      <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-        <Avatar name={post.profiles?.display_name ?? 'M'} url={post.profiles?.avatar_url} size={36} />
-        <b>{post.profiles?.display_name ?? 'Membre KOMYA'}</b>
-        {pinned && <small>📌 épinglé</small>}
-      </p> 
-      {post.category && <small>{post.category}</small>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{post.body}</p>
-      <Attachments postId={post.id} />
-      
-      <div style={{ display: 'flex', gap: 12, fontSize: '0.8em', color: '#666', marginTop: 8 }}>
-        <span>{new Date(post.created_at).toLocaleString('fr-FR')}</span>
-        <span>👁️ {viewsCount} vues</span>
-        <span>💬 {commentsCount} commentaires</span>
-      </div>
-
-      <div className="row" style={{ marginTop: 8, position: 'relative' }}>
-        
-        <div style={{ position: 'relative' }}>
-          <button className={mine ? '' : 'secondary'} onClick={() => setShowReactions(!showReactions)}>
-            {mine ? `${myReactionEmoji} ${totalReactions}` : `👍 Réagir ${totalReactions || ''}`}
-          </button>
-          
-          {showReactions && (
-            <div style={{ 
-              position: 'absolute', bottom: '100%', left: 0, marginBottom: 8, 
-              background: 'white', border: '1px solid #ddd', borderRadius: 24, 
-              padding: '8px 12px', display: 'flex', gap: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 10 
-            }}>
-              {REACTIONS.map(([k, emoji, label]) => (
-                <button key={k} onClick={() => void react(k)} title={label} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', padding: 0 }}>
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
-        <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
-
-        {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
-        {(post.author_id === userId || canModerate)
-          ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
-          : <ReportButton userId={userId} targetType="post" targetId={post.id} />}
-      </div>
-
-      {error && <p className="error" role="alert">{error}</p>}
-      
-      {comments && (
-        <div className="comments">
-          {comments.length === 0 && <small>Aucun commentaire.</small>}
-          {comments.map(c => (
-            <p key={c.id}>
-              <b>{c.profiles?.display_name ?? 'Membre KOMYA'}</b> : {c.body}{' '}
-              {c.author_id === userId
-                ? <button className="secondary" onClick={() => void removeComment(c.id)}>Supprimer</button>
-                : <ReportButton userId={userId} targetType="comment" targetId={c.id} />}
-            </p>
-          ))}
-          <form onSubmit={e => void addComment(e)}>
-            <input aria-label="Votre commentaire" placeholder="Votre commentaire" maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} />
-            <button disabled={!draft.trim()}>Commenter</button>
-          </form>
-        </div>
-      )}
-    </article>
-  );
-}
-===== FICHIER : src/components/Messages.tsx =====
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { INTRO_CTXS } from '../lib/format';
-
-type Conv = { id: string; otherId: string; name: string; status: string; requesterId: string | null; expiresAt: string | null; context: string | null };
-type Msg = { id: string; sender_id: string; body: string; created_at: string; delivered_at: string | null; read_at: string | null };
-type Found = { id: string; display_name: string };
-
-const effective = (c: Conv) => (c.status === 'pending' && c.expiresAt && new Date(c.expiresAt) < new Date() ? 'expired' : c.status);
-
-function Thread({ conv, userId, onBack, onChanged }: { conv: Conv; userId: string; onBack: () => void; onChanged: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [status, setStatus] = useState(effective(conv));
-  const [isBlocked, setIsBlocked] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
-  const mineRequest = conv.requesterId === userId;
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('messages').select('id,sender_id,body,created_at,delivered_at,read_at')
-      .eq('conversation_id', conv.id).order('created_at').limit(200);
-    if (err) { setError(frError(err)); return; }
-    setMsgs((data ?? []) as Msg[]);
-    void supabase.rpc('komya_mark_read', { cid: conv.id });
-  }, [conv.id]);
-
-  useEffect(() => {
-    void supabase.from('blocks').select('id').eq('blocker_id', userId).eq('blocked_id', conv.otherId).maybeSingle()
-      .then(({ data, error }) => {
-        if (error) console.error("Erreur check block:", error);
-        setIsBlocked(!!data);
-      });
-  }, [userId, conv.otherId]);
-
-  useEffect(() => {
-    void load();
-    const ch = supabase.channel(`msg-${conv.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conv.id}` }, () => void load())
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); };
-  }, [conv.id, load]);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
-
-  const canSend = status === 'active' || (status === 'pending' && mineRequest && msgs.length === 0);
-
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
-    if (!body) return;
-    const { error: err } = await supabase.from('messages').insert({ conversation_id: conv.id, sender_id: userId, body });
-    if (err) setError(frError(err)); else { setDraft(''); setError(''); void load(); }
-  }
-  async function respond(accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: conv.id, accept });
-    if (err) { setError(frError(err)); return; }
-    setStatus(accept ? 'active' : 'declined'); onChanged();
-  }
-  async function block() {
-    setError(''); setInfo('');
-    const { error: err } = await supabase.from('blocks').insert({ blocker_id: userId, blocked_id: conv.otherId });
-    if (err) {
-      if (err.code === '23505') { setIsBlocked(true); setInfo('Membre déjà bloqué.'); } 
-      else { setError(frError(err)); }
-    } else { setInfo('Membre bloqué : il ne peut plus vous écrire.'); setIsBlocked(true); }
-  }
-
-  async function unblock() {
-    setError(''); setInfo('');
-    const { data, error: err } = await supabase.from('blocks')
-      .delete()
-      .eq('blocker_id', userId)
-      .eq('blocked_id', conv.otherId)
-      .select();
-
-    if (err) {
-      setError(frError(err)); 
-    } else if (!data || data.length === 0) {
-      setError("Erreur : Impossible de débloquer (droits insuffisants).");
-    } else { 
-      setInfo('Membre débloqué : vous pouvez à nouveau échanger.'); 
-      setIsBlocked(false); 
-    }
-  }
-
-  return (
-    <>
-      <button className="secondary" onClick={onBack}>← Messages</button>
-      <h2>{conv.name}</h2>
-      {conv.context && <p><small>Motif : {conv.context}</small></p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p role="status">{info}</p>}
-      {status === 'pending' && !mineRequest && (
-        <div className="card">
-          <b>{conv.name} souhaite vous écrire</b>
-          <p><small>Vous ne partagez pas encore de réseau. Acceptez pour démarrer la conversation.</small></p>
-          <div className="row"><button onClick={() => void respond(true)}>Accepter</button><button className="secondary" onClick={() => void respond(false)}>Refuser</button></div>
-        </div>
-      )}
-      <div className="thread">
-        {msgs.length === 0 && <p>{canSend ? 'Présentez-vous en un message : le membre pourra accepter votre demande.' : 'Aucun message.'}</p>}
-        {msgs.map(m => (
-          <div key={m.id} className={m.sender_id === userId ? 'bubble me' : 'bubble'}>
-            {m.body}<small>{new Date(m.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{m.sender_id === userId && <span className={m.read_at ? 'tick read' : 'tick'} title={m.read_at ? 'Lu' : m.delivered_at ? 'Reçu' : 'Envoyé'} aria-label={m.read_at ? 'Message lu' : m.delivered_at ? 'Message reçu' : 'Message envoyé'}>{m.delivered_at || m.read_at ? ' ✓✓' : ' ✓'}</span>}</small>
-          </div>
-        ))}
-        <div ref={bottom} />
-      </div>
-      {status === 'pending' && mineRequest && msgs.length > 0 && <p><small>Demande envoyée. Vous pourrez continuer dès que {conv.name} l’aura acceptée.</small></p>}
-      {status === 'declined' && <p><small>Cette demande a été déclinée.</small></p>}
-      {status === 'expired' && <p><small>Cette demande a expiré.</small></p>}
-      {canSend && (
-        <form className="composer" onSubmit={e => void send(e)}>
-          <input aria-label="Votre message" placeholder="Votre message" maxLength={5000} value={draft} onChange={e => setDraft(e.target.value)} />
-          <button disabled={!draft.trim()}>Envoyer</button>
-        </form>
-      )}
-      
-      {isBlocked ? (
-        <button className="secondary" onClick={() => void unblock()}>Débloquer ce membre</button>
-      ) : (
-        <button className="secondary" onClick={() => void block()}>Bloquer ce membre</button>
-      )}
-    </>
-  );
-}
-
-export default function Messages({ userId }: { userId: string }) {
-  const [convs, setConvs] = useState<Conv[]>([]);
-  const [open, setOpen] = useState<Conv | null>(null);
-  const [search, setSearch] = useState('');
-  const [reason, setReason] = useState(INTRO_CTXS[0]);
-  const [found, setFound] = useState<Found[]>([]);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    const mine = await supabase.from('conversation_members').select('conversation_id').eq('user_id', userId);
-    if (mine.error) { setError(frError(mine.error)); return; }
-    const ids = (mine.data ?? []).map(r => r.conversation_id as string);
-    if (ids.length === 0) { setConvs([]); return; }
-    
-    const [cs, others] = await Promise.all([
-      supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
-      supabase.from('conversation_members').select('conversation_id,user_id,profiles(display_name)').in('conversation_id', ids).neq('user_id', userId),
-    ]);
-    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); return; }
-    const meta = new Map((cs.data ?? []).map(c => [c.id as string, c]));
-    setConvs((others.data ?? []).map(o => {
-      const c = meta.get(o.conversation_id as string);
-      return {
-        id: o.conversation_id as string, otherId: o.user_id as string,
-        name: (o.profiles as unknown as { display_name: string } | null)?.display_name ?? 'Membre KOMYA',
-        status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? null,
-        expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null,
-      };
-    }));
-  }, [userId]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function find() {
-    const term = search.trim().replace(/[%_]/g, '');
-    if (!term) return;
-    const { data, error: err } = await supabase.from('profiles').select('id,display_name').ilike('display_name', `%${term}%`).neq('id', userId).limit(8);
-    if (err) setError(frError(err)); else setFound((data ?? []) as Found[]);
-  }
-  async function start(f: Found) {
-    const { data, error: err } = await supabase.rpc('komya_start_conversation', { other: f.id, ctx: reason.trim() || null });
-    if (err) { setError(frError(err)); return; }
-    const cid = data as string;
-    const { data: c } = await supabase.from('conversations').select('status,requester_id,expires_at,context').eq('id', cid).single();
-    setOpen({ id: cid, otherId: f.id, name: f.display_name, status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? userId,
-      expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null });
-    setFound([]); setSearch(''); setReason(INTRO_CTXS[0]); void load();
-  }
-  async function respond(c: Conv, accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: c.id, accept });
-    if (err) setError(frError(err)); else void load();
-  }
-
-  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); }} onChanged={() => void load()} />;
-
-  const received = convs.filter(c => effective(c) === 'pending' && c.requesterId !== userId);
-  const active = convs.filter(c => effective(c) === 'active');
-  const sent = convs.filter(c => ['pending', 'expired'].includes(effective(c)) && c.requesterId === userId);
-  return (
-    <>
-      <h2>Messages</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="card">
-        <b>Nouvelle conversation</b>
-        <input aria-label="Nom du membre" placeholder="Rechercher un membre" value={search} onChange={e => setSearch(e.target.value)} />
-        <select aria-label="Motif" value={reason} onChange={e => setReason(e.target.value)}>{INTRO_CTXS.map(c => <option key={c}>{c}</option>)}</select>
-        <button className="secondary" onClick={() => void find()}>Rechercher</button>
-        <p><small>Si vous partagez un réseau, la conversation démarre tout de suite. Sinon, le membre doit d’abord accepter votre demande (valable 7 jours).</small></p>
-        {found.map(f => <p key={f.id}>{f.display_name} <button onClick={() => void start(f)}>Écrire</button></p>)}
-      </div>
-      {received.length > 0 && <h3>Demandes reçues</h3>}
-      {received.map(c => (
-        <div className="card" key={c.id}>
-          <b>{c.name}</b>{c.context && <p><small>{c.context}</small></p>}
-          <div className="row">
-            <button onClick={() => setOpen(c)}>Lire</button>
-            <button onClick={() => void respond(c, true)}>Accepter</button>
-            <button className="secondary" onClick={() => void respond(c, false)}>Refuser</button>
-          </div>
-        </div>
-      ))}
-      <h3>Conversations</h3>
-      {active.length === 0 && <p>Aucune conversation pour le moment.</p>}
-      {active.map(c => <div className="card" key={c.id}><b>{c.name}</b> <button onClick={() => setOpen(c)}>Ouvrir</button></div>)}
-      {sent.length > 0 && <h3>Demandes envoyées</h3>}
-      {sent.map(c => (
-        <div className="card" key={c.id}><b>{c.name}</b>{' '}
-          <small>{effective(c) === 'expired' ? 'Expirée' : `En attente jusqu’au ${new Date(c.expiresAt ?? Date.now()).toLocaleDateString('fr-FR')}`}</small>{' '}
-          <button className="secondary" onClick={() => setOpen(c)}>Ouvrir</button></div>
-      ))}
-    </>
-  );
-}
-
-===== FICHIER : src/components/Messages.tsx =====
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { INTRO_CTXS } from '../lib/format';
-
-type Conv = { id: string; otherId: string; name: string; status: string; requesterId: string | null; expiresAt: string | null; context: string | null };
-type Msg = { id: string; sender_id: string; body: string; created_at: string; delivered_at: string | null; read_at: string | null };
-type Found = { id: string; display_name: string };
-
-const effective = (c: Conv) => (c.status === 'pending' && c.expiresAt && new Date(c.expiresAt) < new Date() ? 'expired' : c.status);
-
-function Thread({ conv, userId, onBack, onChanged }: { conv: Conv; userId: string; onBack: () => void; onChanged: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [status, setStatus] = useState(effective(conv));
-  const [isBlocked, setIsBlocked] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
-  const mineRequest = conv.requesterId === userId;
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('messages').select('id,sender_id,body,created_at,delivered_at,read_at')
-      .eq('conversation_id', conv.id).order('created_at').limit(200);
-    if (err) { setError(frError(err)); return; }
-    setMsgs((data ?? []) as Msg[]);
-    void supabase.rpc('komya_mark_read', { cid: conv.id });
-  }, [conv.id]);
-
-  useEffect(() => {
-    void supabase.from('blocks').select('id').eq('blocker_id', userId).eq('blocked_id', conv.otherId).maybeSingle()
-      .then(({ data, error }) => {
-        if (error) console.error("Erreur check block:", error);
-        setIsBlocked(!!data);
-      });
-  }, [userId, conv.otherId]);
-
-  useEffect(() => {
-    void load();
-    const ch = supabase.channel(`msg-${conv.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conv.id}` }, () => void load())
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); };
-  }, [conv.id, load]);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
-
-  const canSend = status === 'active' || (status === 'pending' && mineRequest && msgs.length === 0);
-
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
-    if (!body) return;
-    const { error: err } = await supabase.from('messages').insert({ conversation_id: conv.id, sender_id: userId, body });
-    if (err) setError(frError(err)); else { setDraft(''); setError(''); void load(); }
-  }
-  async function respond(accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: conv.id, accept });
-    if (err) { setError(frError(err)); return; }
-    setStatus(accept ? 'active' : 'declined'); onChanged();
-  }
-  async function block() {
-    setError(''); setInfo('');
-    const { error: err } = await supabase.from('blocks').insert({ blocker_id: userId, blocked_id: conv.otherId });
-    if (err) {
-      if (err.code === '23505') { setIsBlocked(true); setInfo('Membre déjà bloqué.'); } 
-      else { setError(frError(err)); }
-    } else { setInfo('Membre bloqué : il ne peut plus vous écrire.'); setIsBlocked(true); }
-  }
-
-  async function unblock() {
-    setError(''); setInfo('');
-    const { data, error: err } = await supabase.from('blocks')
-      .delete()
-      .eq('blocker_id', userId)
-      .eq('blocked_id', conv.otherId)
-      .select();
-
-    if (err) {
-      setError(frError(err)); 
-    } else if (!data || data.length === 0) {
-      setError("Erreur : Impossible de débloquer (droits insuffisants).");
-    } else { 
-      setInfo('Membre débloqué : vous pouvez à nouveau échanger.'); 
-      setIsBlocked(false); 
-    }
-  }
-
-  return (
-    <>
-      <button className="secondary" onClick={onBack}>← Messages</button>
-      <h2>{conv.name}</h2>
-      {conv.context && <p><small>Motif : {conv.context}</small></p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p role="status">{info}</p>}
-      {status === 'pending' && !mineRequest && (
-        <div className="card">
-          <b>{conv.name} souhaite vous écrire</b>
-          <p><small>Vous ne partagez pas encore de réseau. Acceptez pour démarrer la conversation.</small></p>
-          <div className="row"><button onClick={() => void respond(true)}>Accepter</button><button className="secondary" onClick={() => void respond(false)}>Refuser</button></div>
-        </div>
-      )}
-      <div className="thread">
-        {msgs.length === 0 && <p>{canSend ? 'Présentez-vous en un message : le membre pourra accepter votre demande.' : 'Aucun message.'}</p>}
-        {msgs.map(m => (
-          <div key={m.id} className={m.sender_id === userId ? 'bubble me' : 'bubble'}>
-            {m.body}<small>{new Date(m.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{m.sender_id === userId && <span className={m.read_at ? 'tick read' : 'tick'} title={m.read_at ? 'Lu' : m.delivered_at ? 'Reçu' : 'Envoyé'} aria-label={m.read_at ? 'Message lu' : m.delivered_at ? 'Message reçu' : 'Message envoyé'}>{m.delivered_at || m.read_at ? ' ✓✓' : ' ✓'}</span>}</small>
-          </div>
-        ))}
-        <div ref={bottom} />
-      </div>
-      {status === 'pending' && mineRequest && msgs.length > 0 && <p><small>Demande envoyée. Vous pourrez continuer dès que {conv.name} l’aura acceptée.</small></p>}
-      {status === 'declined' && <p><small>Cette demande a été déclinée.</small></p>}
-      {status === 'expired' && <p><small>Cette demande a expiré.</small></p>}
-      {canSend && (
-        <form className="composer" onSubmit={e => void send(e)}>
-          <input aria-label="Votre message" placeholder="Votre message" maxLength={5000} value={draft} onChange={e => setDraft(e.target.value)} />
-          <button disabled={!draft.trim()}>Envoyer</button>
-        </form>
-      )}
-      
-      {isBlocked ? (
-        <button className="secondary" onClick={() => void unblock()}>Débloquer ce membre</button>
-      ) : (
-        <button className="secondary" onClick={() => void block()}>Bloquer ce membre</button>
-      )}
-    </>
-  );
-}
-
-export default function Messages({ userId }: { userId: string }) {
-  const [convs, setConvs] = useState<Conv[]>([]);
-  const [open, setOpen] = useState<Conv | null>(null);
-  const [search, setSearch] = useState('');
-  const [reason, setReason] = useState(INTRO_CTXS[0]);
-  const [found, setFound] = useState<Found[]>([]);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    const mine = await supabase.from('conversation_members').select('conversation_id').eq('user_id', userId);
-    if (mine.error) { setError(frError(mine.error)); return; }
-    const ids = (mine.data ?? []).map(r => r.conversation_id as string);
-    if (ids.length === 0) { setConvs([]); return; }
-    
-    const [cs, others] = await Promise.all([
-      supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
-      supabase.from('conversation_members').select('conversation_id,user_id,profiles(display_name)').in('conversation_id', ids).neq('user_id', userId),
-    ]);
-    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); return; }
-    const meta = new Map((cs.data ?? []).map(c => [c.id as string, c]));
-    setConvs((others.data ?? []).map(o => {
-      const c = meta.get(o.conversation_id as string);
-      return {
-        id: o.conversation_id as string, otherId: o.user_id as string,
-        name: (o.profiles as unknown as { display_name: string } | null)?.display_name ?? 'Membre KOMYA',
-        status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? null,
-        expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null,
-      };
-    }));
-  }, [userId]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function find() {
-    const term = search.trim().replace(/[%_]/g, '');
-    if (!term) return;
-    const { data, error: err } = await supabase.from('profiles').select('id,display_name').ilike('display_name', `%${term}%`).neq('id', userId).limit(8);
-    if (err) setError(frError(err)); else setFound((data ?? []) as Found[]);
-  }
-  async function start(f: Found) {
-    const { data, error: err } = await supabase.rpc('komya_start_conversation', { other: f.id, ctx: reason.trim() || null });
-    if (err) { setError(frError(err)); return; }
-    const cid = data as string;
-    const { data: c } = await supabase.from('conversations').select('status,requester_id,expires_at,context').eq('id', cid).single();
-    setOpen({ id: cid, otherId: f.id, name: f.display_name, status: (c?.status as string) ?? 'active', requesterId: (c?.requester_id as string | null) ?? userId,
-      expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null });
-    setFound([]); setSearch(''); setReason(INTRO_CTXS[0]); void load();
-  }
-  async function respond(c: Conv, accept: boolean) {
-    const { error: err } = await supabase.rpc('komya_respond_message_request', { cid: c.id, accept });
-    if (err) setError(frError(err)); else void load();
-  }
-
-  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); }} onChanged={() => void load()} />;
-
-  const received = convs.filter(c => effective(c) === 'pending' && c.requesterId !== userId);
-  const active = convs.filter(c => effective(c) === 'active');
-  const sent = convs.filter(c => ['pending', 'expired'].includes(effective(c)) && c.requesterId === userId);
-  return (
-    <>
-      <h2>Messages</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="card">
-        <b>Nouvelle conversation</b>
-        <input aria-label="Nom du membre" placeholder="Rechercher un membre" value={search} onChange={e => setSearch(e.target.value)} />
-        <select aria-label="Motif" value={reason} onChange={e => setReason(e.target.value)}>{INTRO_CTXS.map(c => <option key={c}>{c}</option>)}</select>
-        <button className="secondary" onClick={() => void find()}>Rechercher</button>
-        <p><small>Si vous partagez un réseau, la conversation démarre tout de suite. Sinon, le membre doit d’abord accepter votre demande (valable 7 jours).</small></p>
-        {found.map(f => <p key={f.id}>{f.display_name} <button onClick={() => void start(f)}>Écrire</button></p>)}
-      </div>
-      {received.length > 0 && <h3>Demandes reçues</h3>}
-      {received.map(c => (
-        <div className="card" key={c.id}>
-          <b>{c.name}</b>{c.context && <p><small>{c.context}</small></p>}
-          <div className="row">
-            <button onClick={() => setOpen(c)}>Lire</button>
-            <button onClick={() => void respond(c, true)}>Accepter</button>
-            <button className="secondary" onClick={() => void respond(c, false)}>Refuser</button>
-          </div>
-        </div>
-      ))}
-      <h3>Conversations</h3>
-      {active.length === 0 && <p>Aucune conversation pour le moment.</p>}
-      {active.map(c => <div className="card" key={c.id}><b>{c.name}</b> <button onClick={() => setOpen(c)}>Ouvrir</button></div>)}
-      {sent.length > 0 && <h3>Demandes envoyées</h3>}
-      {sent.map(c => (
-        <div className="card" key={c.id}><b>{c.name}</b>{' '}
-          <small>{effective(c) === 'expired' ? 'Expirée' : `En attente jusqu’au ${new Date(c.expiresAt ?? Date.now()).toLocaleDateString('fr-FR')}`}</small>{' '}
-          <button className="secondary" onClick={() => setOpen(c)}>Ouvrir</button></div>
-      ))}
-    </>
-  );
-}
-
-===== FICHIER : src/components/Feed.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { callFn } from '../lib/functions';
-import PostCard from './PostCard';
-import Lives from './Lives';
-import type { Post } from './PostCard';
-
-const PAGE = 20;
-
-export default function Feed({ userId, staff = false }: { userId: string; staff?: boolean }) {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [more, setMore] = useState(true);
-
-  const load = useCallback(async (offset: number) => {
-    setLoading(true);
-    const { data, error: err } = await supabase.from('posts')
-      .select('id,body,created_at,author_id,category,pinned,views,profiles!posts_author_id_fkey(display_name,avatar_url)')
-      .is('deleted_at', null).is('network_id', null).order('pinned', { ascending: false }).order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
-    setLoading(false);
-    if (err) { setError(frError(err)); return; }
-    const rows = (data ?? []) as unknown as Post[];
-    setPosts(prev => (offset === 0 ? rows : [...prev, ...rows]));
-    setMore(rows.length === PAGE);
-  }, []);
-  useEffect(() => { void load(0); }, [load]);
-
-  async function remove(id: string) {
-    const msg = await callFn('delete-post', { post_id: id });
-    if (msg) setError(msg); else setPosts(p => p.filter(x => x.id !== id));
-  }
-
-  return (
-    <>
-      <section className="hero">
-        <small>VOTRE ESPACE ENTREPRENEURIAL</small>
-        <h1>Les bonnes connexions font avancer les projets.</h1>
-      </section>
-      <Lives userId={userId} />
-      {error && <p className="error" role="alert">{error}</p>}
-      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
-      {!loading && posts.length === 0 && !error && <p>Aucune publication pour le moment. Appuie sur ➕ Publier pour lancer la conversation.</p>}
-      {loading && <p>Chargement…</p>}
-      {more && !loading && posts.length > 0 && <button className="secondary" onClick={() => void load(posts.length)}>Voir plus</button>}
-    </>
-  );
-}
-
-===== FICHIER : src/components/PostCard.tsx =====
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import ReportButton from './ReportButton';
-import Attachments from './Attachments';
-import Avatar from './Avatar';
-
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; pinned?: boolean; views?: number; profiles: { display_name: string; avatar_url?: string | null } | null };
-type Comment = { id: string; body: string; created_at: string; author_id: string; profiles: { display_name: string } | null };
-type Reaction = { user_id: string; reaction: string };
-
-const REACTIONS: [string, string, string][] = [
-  ['like', '❤️', 'J’aime'], 
-  ['bravo', '👏', 'Bravo'], 
-  ['idea', '💡', 'Inspirant'], 
-  ['support', '🤝', 'Soutien']
-];
-
-const MAX_LENGTH = 250;
-
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
-  const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [comments, setComments] = useState<Comment[] | null>(null);
-  const [commentsCount, setCommentsCount] = useState(0);
-  const [viewsCount, setViewsCount] = useState(post.views || 0);
-  const [showReactions, setShowReactions] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [pinned, setPinned] = useState(!!post.pinned);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function init() {
-      const { data: rData } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-      if (isMounted && rData) setReactions(rData as Reaction[]);
-      const { count } = await supabase.from('comments').select('*', { count: 'exact', head: true }).eq('post_id', post.id).is('deleted_at', null);
-      if (isMounted) setCommentsCount(count || 0);
-      await supabase.rpc('komya_increment_post_view', { p_id: post.id });
-      if (isMounted) setViewsCount(prev => prev + 1);
-    }
-    void init();
-    return () => { isMounted = false; };
-  }, [post.id]);
-
-  async function loadComments() {
-    const { data, error: err } = await supabase.from('comments').select('id,body,created_at,author_id,profiles(display_name)')
-      .eq('post_id', post.id).is('deleted_at', null).order('created_at').limit(100);
-    if (err) setError(frError(err)); 
-    else { setComments((data ?? []) as unknown as Comment[]); setCommentsCount((data ?? []).length); }
-  }
-
-  async function react(kind: string) {
-    setError('');
-    const mine = reactions.find(r => r.user_id === userId);
-    if (mine && mine.reaction === kind) {
-      await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-    } else {
-      if (mine) await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-      await supabase.from('reactions').insert({ post_id: post.id, user_id: userId, reaction: kind });
-    }
-    const { data } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-    setReactions((data ?? []) as Reaction[]);
-    setShowReactions(false);
-  }
-
-  async function share() {
-    const url = window.location.origin + '?post=' + post.id;
-    const shareData = { title: 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url: url };
-    if (navigator.share) {
-      try { await navigator.share(shareData); } catch (err) { console.log('Partage annulé'); }
-    } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true); setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  async function togglePin() {
-    setError('');
-    const next = !pinned; setPinned(next);
-    const { error: err } = await supabase.rpc('komya_toggle_pin', { p_pid: post.id });
-    if (err) { setPinned(!next); setError(frError(err)); }
-  }
-
-  async function addComment(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('comments').insert({ post_id: post.id, author_id: userId, body: draft.trim() });
-    if (err) setError(frError(err)); else { setDraft(''); void loadComments(); }
-  }
-
-  async function removeComment(id: string) {
-    const { error: err } = await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-    if (err) setError(frError(err)); else void loadComments();
-  }
-
-  const mine = reactions.find(r => r.user_id === userId)?.reaction;
-  const totalReactions = reactions.length;
-  const myReactionEmoji = REACTIONS.find(r => r[0] === mine)?.[1];
-  const displayBody = isExpanded || post.body.length <= MAX_LENGTH ? post.body : post.body.slice(0, MAX_LENGTH) + '...';
-
-  return (
-    <article className="card">
-      <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-        <Avatar name={post.profiles?.display_name ?? 'M'} url={post.profiles?.avatar_url} size={36} />
-        <b>{post.profiles?.display_name ?? 'Membre KOMYA'}</b>
-        {pinned && <small>📌 épinglé</small>}
-      </p> 
-      {post.category && <small>{post.category}</small>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{displayBody}</p>
-      {post.body.length > MAX_LENGTH && (
-        <button onClick={() => setIsExpanded(!isExpanded)} style={{ background: 'none', border: 'none', color: '#2563eb', padding: 0, cursor: 'pointer', fontWeight: 'bold', marginBottom: 8, fontSize: '0.9em' }}>
-          {isExpanded ? 'Lire moins' : 'Lire plus'}
-        </button>
-      )}
-      <Attachments postId={post.id} />
-      <div style={{ display: 'flex', gap: 12, fontSize: '0.8em', color: '#666', marginTop: 8 }}>
-        <span>{new Date(post.created_at).toLocaleString('fr-FR')}</span>
-        <span>👁️ {viewsCount} vues</span>
-        <span>💬 {commentsCount} commentaires</span>
-      </div>
-      <div className="row" style={{ marginTop: 8, position: 'relative' }}>
-        <div style={{ position: 'relative' }}>
-          <button className={mine ? '' : 'secondary'} onClick={() => setShowReactions(!showReactions)}>
-            {mine ? `${myReactionEmoji} ${totalReactions}` : `👍 Réagir ${totalReactions || ''}`}
-          </button>
-          {showReactions && (
-            <div style={{ position: 'absolute', bottom: '100%', left: 0, marginBottom: 8, background: 'white', border: '1px solid #ddd', borderRadius: 24, padding: '8px 12px', display: 'flex', gap: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 10 }}>
-              {REACTIONS.map(([k, emoji, label]) => (
-                <button key={k} onClick={() => void react(k)} title={label} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', padding: 0 }}>{emoji}</button>
-              ))}
-            </div>
-          )}
-        </div>
-        <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
-        <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
-        {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
-        {(post.author_id === userId || canModerate)
-          ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
-          : <ReportButton userId={userId} targetType="post" targetId={post.id} />}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {comments && (
-        <div className="comments">
-          {comments.length === 0 && <small>Aucun commentaire.</small>}
-          {comments.map(c => (
-            <p key={c.id}>
-              <b>{c.profiles?.display_name ?? 'Membre KOMYA'}</b> : {c.body}{' '}
-              {c.author_id === userId ? <button className="secondary" onClick={() => void removeComment(c.id)}>Supprimer</button> : <ReportButton userId={userId} targetType="comment" targetId={c.id} />}
-            </p>
-          ))}
-          <form onSubmit={e => void addComment(e)}>
-            <input aria-label="Votre commentaire" placeholder="Votre commentaire" maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} />
-            <button disabled={!draft.trim()}>Commenter</button>
-          </form>
-        </div>
-      )}
-    </article>
-  );
-}
-
-===== FICHIER : src/App.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [msgUnread, setMsgUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited] = useState(false);
-  
-  // NOUVEAU : État pour le mode sombre
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
-  const uid = session?.user.id;
-
-  // NOUVEAU : Effet pour appliquer le mode sombre au document
-  useEffect(() => {
-    if (darkMode) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-      localStorage.setItem('theme', 'light');
-    }
-  }, [darkMode]);
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    // Compter les notifications
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-    
-    // Compter les messages non lus
-    const { data: members } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', uid);
-    if (members && members.length > 0) {
-      const cids = members.map(m => m.conversation_id);
-      const { count: msgCount } = await supabase.from('messages')
-        .select('id', { count: 'exact', head: true })
-        .in('conversation_id', cids)
-        .neq('sender_id', uid)
-        .is('read_at', null);
-      setMsgUnread(msgCount ?? 0);
-    } else {
-      setMsgUnread(0);
-    }
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); setMsgUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-      
-    void supabase.rpc('komya_mark_delivered');
-    
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => { 
-        if ((payload.new as { sender_id?: string }).sender_id !== uid) void refreshUnread(); 
-      })
-      .subscribe();
-      
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          {/* Badge de notification des messages */}
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')} style={{ position: 'relative' }}>
-            💬
-            {msgUnread > 0 && <span style={{ position: 'absolute', top: -5, right: -5, background: '#e74c3c', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: 10, fontWeight: 'bold' }}>{msgUnread}</span>}
-          </button>
-          
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          
-          {/* Bouton Mode Sombre */}
-          <button className="secondary" aria-label="Mode sombre" onClick={() => setDarkMode(!darkMode)}>
-            {darkMode ? '☀️' : '🌙'}
-          </button>
-
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-===== FICHIER : src/theme.css =====
-/* Mode sombre global pour KOMYA */
-[data-theme="dark"] {
-  filter: invert(1) hue-rotate(180deg);
-  background-color: #121212 !important;
-}
-
-/* On remet les images et les vidéos à l'endroit pour ne pas les inverser */
-[data-theme="dark"] img, 
-[data-theme="dark"] video, 
-[data-theme="dark"] iframe,
-[data-theme="dark"] .logo {
-  filter: invert(1) hue-rotate(180deg);
-}
-===== FICHIER : src/components/PostCard.tsx =====
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import ReportButton from './ReportButton';
-import Attachments from './Attachments';
-import Avatar from './Avatar';
-
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
-type Comment = { id: string; body: string; created_at: string; author_id: string; profiles: { display_name: string } | null };
-type Reaction = { user_id: string; reaction: string };
-
-const REACTIONS: [string, string, string][] = [
-  ['like', '❤️', 'J’aime'], 
-  ['bravo', '👏', 'Bravo'], 
-  ['idea', '💡', 'Inspirant'], 
-  ['support', '🤝', 'Soutien']
-];
-
-const MAX_LENGTH = 250;
-
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
-  const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [comments, setComments] = useState<Comment[] | null>(null);
-  const [commentsCount, setCommentsCount] = useState(0);
-  const [showReactions, setShowReactions] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [pinned, setPinned] = useState(!!post.pinned);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function init() {
-      const { data: rData } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-      if (isMounted && rData) setReactions(rData as Reaction[]);
-      const { count } = await supabase.from('comments').select('*', { count: 'exact', head: true }).eq('post_id', post.id).is('deleted_at', null);
-      if (isMounted) setCommentsCount(count || 0);
-    }
-    void init();
-    return () => { isMounted = false; };
-  }, [post.id]);
-
-  async function loadComments() {
-    const { data, error: err } = await supabase.from('comments').select('id,body,created_at,author_id,profiles(display_name)')
-      .eq('post_id', post.id).is('deleted_at', null).order('created_at').limit(100);
-    if (err) setError(frError(err)); 
-    else { setComments((data ?? []) as unknown as Comment[]); setCommentsCount((data ?? []).length); }
-  }
-
-  async function react(kind: string) {
-    setError('');
-    const mine = reactions.find(r => r.user_id === userId);
-    if (mine && mine.reaction === kind) {
-      await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-    } else {
-      if (mine) await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-      await supabase.from('reactions').insert({ post_id: post.id, user_id: userId, reaction: kind });
-    }
-    const { data } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-    setReactions((data ?? []) as Reaction[]);
-    setShowReactions(false);
-  }
-
-  async function share() {
-    const url = window.location.origin + '?post=' + post.id;
-    const shareData = { title: 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url: url };
-    if (navigator.share) {
-      try { await navigator.share(shareData); } catch (err) { console.log('Partage annulé'); }
-    } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true); setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  async function togglePin() {
-    setError('');
-    const next = !pinned; setPinned(next);
-    const { error: err } = await supabase.rpc('komya_toggle_pin', { p_pid: post.id });
-    if (err) { setPinned(!next); setError(frError(err)); }
-  }
-
-  async function addComment(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('comments').insert({ post_id: post.id, author_id: userId, body: draft.trim() });
-    if (err) setError(frError(err)); else { setDraft(''); void loadComments(); }
-  }
-
-  async function removeComment(id: string) {
-    const { error: err } = await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-    if (err) setError(frError(err)); else void loadComments();
-  }
-
-  const mine = reactions.find(r => r.user_id === userId)?.reaction;
-  const totalReactions = reactions.length;
-  const myReactionEmoji = REACTIONS.find(r => r[0] === mine)?.[1];
-  const displayBody = isExpanded || post.body.length <= MAX_LENGTH ? post.body : post.body.slice(0, MAX_LENGTH) + '...';
-
-  return (
-    <article className="card">
-      <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-        <Avatar name={post.profiles?.display_name ?? 'M'} url={post.profiles?.avatar_url} size={36} />
-        <b>{post.profiles?.display_name ?? 'Membre KOMYA'}</b>
-        {pinned && <small>📌 épinglé</small>}
-      </p> 
-      {post.category && <small>{post.category}</small>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{displayBody}</p>
-      {post.body.length > MAX_LENGTH && (
-        <button onClick={() => setIsExpanded(!isExpanded)} style={{ background: 'none', border: 'none', color: '#2563eb', padding: 0, cursor: 'pointer', fontWeight: 'bold', marginBottom: 8, fontSize: '0.9em' }}>
-          {isExpanded ? 'Lire moins' : 'Lire plus'}
-        </button>
-      )}
-      <Attachments postId={post.id} />
-      
-      <div style={{ display: 'flex', gap: 12, fontSize: '0.8em', color: '#666', marginTop: 8 }}>
-        <span>{new Date(post.created_at).toLocaleString('fr-FR')}</span>
-        <span>💬 {commentsCount} commentaires</span>
-      </div>
-      
-      <div className="row" style={{ marginTop: 8, position: 'relative' }}>
-        <div style={{ position: 'relative' }}>
-          <button className={mine ? '' : 'secondary'} onClick={() => setShowReactions(!showReactions)}>
-            {mine ? `${myReactionEmoji} ${totalReactions}` : `👍 Réagir ${totalReactions || ''}`}
-          </button>
-          {showReactions && (
-            <div style={{ position: 'absolute', bottom: '100%', left: 0, marginBottom: 8, background: 'white', border: '1px solid #ddd', borderRadius: 24, padding: '8px 12px', display: 'flex', gap: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 10 }}>
-              {REACTIONS.map(([k, emoji, label]) => (
-                <button key={k} onClick={() => void react(k)} title={label} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', padding: 0 }}>{emoji}</button>
-              ))}
-            </div>
-          )}
-        </div>
-        <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
-        <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
-        {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
-        {(post.author_id === userId || canModerate)
-          ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
-          : <ReportButton userId={userId} targetType="post" targetId={post.id} />}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {comments && (
-        <div className="comments">
-          {comments.length === 0 && <small>Aucun commentaire.</small>}
-          {comments.map(c => (
-            <p key={c.id}>
-              <b>{c.profiles?.display_name ?? 'Membre KOMYA'}</b> : {c.body}{' '}
-              {c.author_id === userId ? <button className="secondary" onClick={() => void removeComment(c.id)}>Supprimer</button> : <ReportButton userId={userId} targetType="comment" targetId={c.id} />}
-            </p>
-          ))}
-          <form onSubmit={e => void addComment(e)}>
-            <input aria-label="Votre commentaire" placeholder="Votre commentaire" maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} />
-            <button disabled={!draft.trim()}>Commenter</button>
-          </form>
-        </div>
-      )}
-    </article>
-  );
-}
-===== FICHIER : src/components/Messages.tsx =====
+= FICHIER : src/components/Messages.tsx =====
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -3280,178 +907,7 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
     </>
   );
 }
-===== FICHIER : src/App.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [msgUnread, setMsgUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    if (darkMode) { document.documentElement.setAttribute('data-theme', 'dark'); localStorage.setItem('theme', 'dark'); } 
-    else { document.documentElement.removeAttribute('data-theme'); localStorage.setItem('theme', 'light'); }
-  }, [darkMode]);
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-    
-    const { data: members } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', uid);
-    if (members && members.length > 0) {
-      const cids = members.map(m => m.conversation_id);
-      const { count: msgCount } = await supabase.from('messages')
-        .select('id', { count: 'exact', head: true })
-        .in('conversation_id', cids)
-        .neq('sender_id', uid)
-        .is('read_at', null);
-      setMsgUnread(msgCount ?? 0);
-    } else {
-      setMsgUnread(0);
-    }
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); setMsgUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-      
-    void supabase.rpc('komya_mark_delivered');
-    
-    // CORRECTION ICI : On écoute '*' (tous les événements) au lieu de juste 'INSERT' 
-    // pour capter le moment où un message passe en "lu"
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, payload => { 
-        if ((payload.new as { sender_id?: string }).sender_id !== uid) void refreshUnread(); 
-      })
-      .subscribe();
-      
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')} style={{ position: 'relative' }}>
-            💬
-            {msgUnread > 0 && <span style={{ position: 'absolute', top: -5, right: -5, background: '#e74c3c', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: 10, fontWeight: 'bold' }}>{msgUnread}</span>}
-          </button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          <button className="secondary" aria-label="Mode sombre" onClick={() => setDarkMode(!darkMode)}>{darkMode ? '☀️' : '🌙'}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {/* CORRECTION ICI : on passe onRead à Messages */}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-===== FICHIER : index.html =====
+= FICHIER : index.html =====
 <!doctype html>
 <html lang="fr">
   <head>
@@ -3478,24 +934,7 @@ export default function App() {
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-===== FICHIER : src/lib/format.ts =====
-export const POST_CATS = [
-  'Questions et entraide',
-  'Expériences entrepreneuriales',
-  'Réussites et difficultés',
-  'Opportunités et partenariats',
-  'Conseils et pratiques',
-  'Présentation d\'activité',
-  'Interview'
-];
-
-export const INTRO_CTXS = [
-  'On est dans le même secteur',
-  'Je veux ton avis sur mon prix',
-  'Je cherche un partenaire',
-  'J\'ai une question sur ton activité'
-];
-===== FICHIER : src/components/PublicInterview.tsx =====
+= FICHIER : src/components/PublicInterview.tsx =====
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { logoFull } from '../logos';
@@ -3558,541 +997,7 @@ export default function PublicInterview({ id, onJoin }: { id: string; onJoin: ()
     </main>
   );
 }
-===== FICHIER : src/App.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-import PublicInterview from './components/PublicInterview'; // NOUVEAU
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [msgUnread, setMsgUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
-  
-  // NOUVEAU : Détection du lien d'interview public
-  const [publicInterviewId, setPublicInterviewId] = useState<string | null>(null);
-  
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    // Si l'URL contient ?interview=...
-    const params = new URLSearchParams(window.location.search);
-    const interviewId = params.get('interview');
-    if (interviewId) setPublicInterviewId(interviewId);
-  }, []);
-
-  useEffect(() => {
-    if (darkMode) { document.documentElement.setAttribute('data-theme', 'dark'); localStorage.setItem('theme', 'dark'); } 
-    else { document.documentElement.removeAttribute('data-theme'); localStorage.setItem('theme', 'light'); }
-  }, [darkMode]);
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-    
-    const { data: members } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', uid);
-    if (members && members.length > 0) {
-      const cids = members.map(m => m.conversation_id);
-      const { count: msgCount } = await supabase.from('messages')
-        .select('id', { count: 'exact', head: true })
-        .in('conversation_id', cids)
-        .neq('sender_id', uid)
-        .is('read_at', null);
-      setMsgUnread(msgCount ?? 0);
-    } else {
-      setMsgUnread(0);
-    }
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); setMsgUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-      
-    void supabase.rpc('komya_mark_delivered');
-    
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, payload => { 
-        if ((payload.new as { sender_id?: string }).sender_id !== uid) void refreshUnread(); 
-      })
-      .subscribe();
-      
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  // NOUVEAU : Si on a un ID d'interview public, on l'affiche sans vérifier la session
-  if (publicInterviewId) {
-    return <PublicInterview id={publicInterviewId} onJoin={() => { window.location.href = '/'; }} />;
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')} style={{ position: 'relative' }}>
-            💬
-            {msgUnread > 0 && <span style={{ position: 'absolute', top: -5, right: -5, background: '#e74c3c', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: 10, fontWeight: 'bold' }}>{msgUnread}</span>}
-          </button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          <button className="secondary" aria-label="Mode sombre" onClick={() => setDarkMode(!darkMode)}>{darkMode ? '☀️' : '🌙'}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-===== FICHIER : src/components/PostCard.tsx =====
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import ReportButton from './ReportButton';
-import Attachments from './Attachments';
-import Avatar from './Avatar';
-
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
-type Comment = { id: string; body: string; created_at: string; author_id: string; profiles: { display_name: string } | null };
-type Reaction = { user_id: string; reaction: string };
-
-const REACTIONS: [string, string, string][] = [
-  ['like', '❤️', 'J’aime'], 
-  ['bravo', '👏', 'Bravo'], 
-  ['idea', '💡', 'Inspirant'], 
-  ['support', '🤝', 'Soutien']
-];
-
-const MAX_LENGTH = 250;
-
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
-  const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [comments, setComments] = useState<Comment[] | null>(null);
-  const [commentsCount, setCommentsCount] = useState(0);
-  const [showReactions, setShowReactions] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [pinned, setPinned] = useState(!!post.pinned);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function init() {
-      const { data: rData } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-      if (isMounted && rData) setReactions(rData as Reaction[]);
-      const { count } = await supabase.from('comments').select('*', { count: 'exact', head: true }).eq('post_id', post.id).is('deleted_at', null);
-      if (isMounted) setCommentsCount(count || 0);
-    }
-    void init();
-    return () => { isMounted = false; };
-  }, [post.id]);
-
-  async function loadComments() {
-    const { data, error: err } = await supabase.from('comments').select('id,body,created_at,author_id,profiles(display_name)')
-      .eq('post_id', post.id).is('deleted_at', null).order('created_at').limit(100);
-    if (err) setError(frError(err)); 
-    else { setComments((data ?? []) as unknown as Comment[]); setCommentsCount((data ?? []).length); }
-  }
-
-  async function react(kind: string) {
-    setError('');
-    const mine = reactions.find(r => r.user_id === userId);
-    if (mine && mine.reaction === kind) {
-      await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-    } else {
-      if (mine) await supabase.from('reactions').delete().eq('post_id', post.id).eq('user_id', userId);
-      await supabase.from('reactions').insert({ post_id: post.id, user_id: userId, reaction: kind });
-    }
-    const { data } = await supabase.from('reactions').select('user_id,reaction').eq('post_id', post.id);
-    setReactions((data ?? []) as Reaction[]);
-    setShowReactions(false);
-  }
-
-  // CORRECTION ICI : Génère le bon lien selon la catégorie
-  async function share() {
-    const isInterview = post.category === 'Interview';
-    const url = isInterview 
-      ? `${window.location.origin}/?interview=${post.id}` 
-      : `${window.location.origin}/?post=${post.id}`;
-
-    const shareData = { 
-      title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', 
-      text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), 
-      url: url 
-    };
-    
-    if (navigator.share) {
-      try { await navigator.share(shareData); } catch (err) { console.log('Partage annulé'); }
-    } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true); setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  async function togglePin() {
-    setError('');
-    const next = !pinned; setPinned(next);
-    const { error: err } = await supabase.rpc('komya_toggle_pin', { p_pid: post.id });
-    if (err) { setPinned(!next); setError(frError(err)); }
-  }
-
-  async function addComment(e: FormEvent) {
-    e.preventDefault();
-    const { error: err } = await supabase.from('comments').insert({ post_id: post.id, author_id: userId, body: draft.trim() });
-    if (err) setError(frError(err)); else { setDraft(''); void loadComments(); }
-  }
-
-  async function removeComment(id: string) {
-    const { error: err } = await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
-    if (err) setError(frError(err)); else void loadComments();
-  }
-
-  const mine = reactions.find(r => r.user_id === userId)?.reaction;
-  const totalReactions = reactions.length;
-  const myReactionEmoji = REACTIONS.find(r => r[0] === mine)?.[1];
-  const displayBody = isExpanded || post.body.length <= MAX_LENGTH ? post.body : post.body.slice(0, MAX_LENGTH) + '...';
-
-  return (
-    <article className="card">
-      <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-        <Avatar name={post.profiles?.display_name ?? 'M'} url={post.profiles?.avatar_url} size={36} />
-        <b>{post.profiles?.display_name ?? 'Membre KOMYA'}</b>
-        {pinned && <small>📌 épinglé</small>}
-      </p> 
-      {post.category && <small>{post.category}</small>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{displayBody}</p>
-      {post.body.length > MAX_LENGTH && (
-        <button onClick={() => setIsExpanded(!isExpanded)} style={{ background: 'none', border: 'none', color: '#2563eb', padding: 0, cursor: 'pointer', fontWeight: 'bold', marginBottom: 8, fontSize: '0.9em' }}>
-          {isExpanded ? 'Lire moins' : 'Lire plus'}
-        </button>
-      )}
-      <Attachments postId={post.id} />
-      <div style={{ display: 'flex', gap: 12, fontSize: '0.8em', color: '#666', marginTop: 8 }}>
-        <span>{new Date(post.created_at).toLocaleString('fr-FR')}</span>
-        <span>💬 {commentsCount} commentaires</span>
-      </div>
-      <div className="row" style={{ marginTop: 8, position: 'relative' }}>
-        <div style={{ position: 'relative' }}>
-          <button className={mine ? '' : 'secondary'} onClick={() => setShowReactions(!showReactions)}>
-            {mine ? `${myReactionEmoji} ${totalReactions}` : `👍 Réagir ${totalReactions || ''}`}
-          </button>
-          {showReactions && (
-            <div style={{ position: 'absolute', bottom: '100%', left: 0, marginBottom: 8, background: 'white', border: '1px solid #ddd', borderRadius: 24, padding: '8px 12px', display: 'flex', gap: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 10 }}>
-              {REACTIONS.map(([k, emoji, label]) => (
-                <button key={k} onClick={() => void react(k)} title={label} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', padding: 0 }}>{emoji}</button>
-              ))}
-            </div>
-          )}
-        </div>
-        <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
-        <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
-        {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
-        {(post.author_id === userId || canModerate)
-          ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
-          : <ReportButton userId={userId} targetType="post" targetId={post.id} />}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {comments && (
-        <div className="comments">
-          {comments.length === 0 && <small>Aucun commentaire.</small>}
-          {comments.map(c => (
-            <p key={c.id}>
-              <b>{c.profiles?.display_name ?? 'Membre KOMYA'}</b> : {c.body}{' '}
-              {c.author_id === userId ? <button className="secondary" onClick={() => void removeComment(c.id)}>Supprimer</button> : <ReportButton userId={userId} targetType="comment" targetId={c.id} />}
-            </p>
-          ))}
-          <form onSubmit={e => void addComment(e)}>
-            <input aria-label="Votre commentaire" placeholder="Votre commentaire" maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} />
-            <button disabled={!draft.trim()}>Commenter</button>
-          </form>
-        </div>
-      )}
-    </article>
-  );
-}
-===== FICHIER : src/App.tsx =====
-import './theme.css'; // NOUVEAU : On importe le fichier CSS du mode sombre
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-import PublicInterview from './components/PublicInterview';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [msgUnread, setMsgUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
-  const [publicInterviewId, setPublicInterviewId] = useState<string | null>(null);
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const interviewId = params.get('interview');
-    if (interviewId) setPublicInterviewId(interviewId);
-  }, []);
-
-  useEffect(() => {
-    if (darkMode) { document.documentElement.setAttribute('data-theme', 'dark'); localStorage.setItem('theme', 'dark'); } 
-    else { document.documentElement.removeAttribute('data-theme'); localStorage.setItem('theme', 'light'); }
-  }, [darkMode]);
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-    
-    const { data: members } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', uid);
-    if (members && members.length > 0) {
-      const cids = members.map(m => m.conversation_id);
-      const { count: msgCount } = await supabase.from('messages')
-        .select('id', { count: 'exact', head: true })
-        .in('conversation_id', cids)
-        .neq('sender_id', uid)
-        .is('read_at', null);
-      setMsgUnread(msgCount ?? 0);
-    } else {
-      setMsgUnread(0);
-    }
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); setMsgUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-      
-    void supabase.rpc('komya_mark_delivered');
-    
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, payload => { 
-        if ((payload.new as { sender_id?: string }).sender_id !== uid) void refreshUnread(); 
-      })
-      .subscribe();
-      
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (publicInterviewId) {
-    return <PublicInterview id={publicInterviewId} onJoin={() => { window.location.href = '/'; }} />;
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')} style={{ position: 'relative' }}>
-            💬
-            {msgUnread > 0 && <span style={{ position: 'absolute', top: -5, right: -5, background: '#e74c3c', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: 10, fontWeight: 'bold' }}>{msgUnread}</span>}
-          </button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          <button className="secondary" aria-label="Mode sombre" onClick={() => setDarkMode(!darkMode)}>{darkMode ? '☀️' : '🌙'}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-===== FICHIER : src/theme.css =====
+= FICHIER : src/theme.css =====
 @media (prefers-color-scheme: dark) {
   :root {
     filter: invert(1) hue-rotate(180deg);
@@ -4102,227 +1007,7 @@ export default function App() {
     filter: invert(1) hue-rotate(180deg);
   }
 }
-===== FICHIER : src/theme.css =====
-@media (prefers-color-scheme: dark) {
-  :root {
-    filter: invert(1) hue-rotate(180deg);
-    background-color: #121212 !important;
-  }
-  img, video, iframe, .logo {
-    filter: invert(1) hue-rotate(180deg);
-  }
-}
-===== FICHIER : src/App.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-import PublicInterview from './components/PublicInterview';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [msgUnread, setMsgUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited] = useState(false);
-  const [publicInterviewId, setPublicInterviewId] = useState<string | null>(null);
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const interviewId = params.get('interview');
-    if (interviewId) setPublicInterviewId(interviewId);
-  }, []);
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-    
-    const { data: members } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', uid);
-    if (members && members.length > 0) {
-      const cids = members.map(m => m.conversation_id);
-      const { count: msgCount } = await supabase.from('messages')
-        .select('id', { count: 'exact', head: true })
-        .in('conversation_id', cids)
-        .neq('sender_id', uid)
-        .is('read_at', null);
-      setMsgUnread(msgCount ?? 0);
-    } else {
-      setMsgUnread(0);
-    }
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); setMsgUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-      
-    void supabase.rpc('komya_mark_delivered');
-    
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, payload => { 
-        if ((payload.new as { sender_id?: string }).sender_id !== uid) void refreshUnread(); 
-      })
-      .subscribe();
-      
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (publicInterviewId) {
-    return <PublicInterview id={publicInterviewId} onJoin={() => { window.location.href = '/'; }} />;
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')} style={{ position: 'relative' }}>
-            💬
-            {msgUnread > 0 && <span style={{ position: 'absolute', top: -5, right: -5, background: '#e74c3c', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: 10, fontWeight: 'bold' }}>{msgUnread}</span>}
-          </button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-===== FICHIER : src/lib/format.ts =====
-export const POST_CATS = [
-  'Questions et entraide',
-  'Expériences entrepreneuriales',
-  'Réussites et difficultés',
-  'Opportunités et partenariats',
-  'Conseils et pratiques',
-  'Présentation d\'activité',
-  'Interview'
-];
-
-export const INTRO_CTXS = [
-  'On est dans le même secteur',
-  'Je veux ton avis sur mon prix',
-  'Je cherche un partenaire',
-  'J\'ai une question sur ton activité'
-];
-
-export const GROUP_CATS = ['Général', 'Projets', 'Questions', 'Annonces'];
-export const CONTROL = ['Public', 'Privé'];
-export const DELIVERY = ['En ligne', 'Présentiel', 'Mixte'];
-export const KINDS = ['Formation', 'Outil', 'Service', 'Modèle'];
-export const RES_CATS = ['Business', 'Marketing', 'Finance', 'Juridique', 'Tech'];
-
-export const BADGES = [
-  { min: 0, label: 'Débutant' },
-  { min: 50, label: 'Apprenti' },
-  { min: 100, label: 'Confirmé' },
-  { min: 200, label: 'Expert' },
-  { min: 500, label: 'Maître' },
-];
-
-export function stars(avg: number): string {
-  const full = Math.floor(avg);
-  const half = avg % 1 >= 0.5 ? 1 : 0;
-  return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
-}
-===== FICHIER : src/lib/format.ts =====
+= FICHIER : src/lib/format.ts =====
 export const POST_CATS = [
   'Questions et entraide',
   'Expériences entrepreneuriales',
@@ -4362,127 +1047,7 @@ export function stars(avg: number | null | undefined): string {
   const half = avg % 1 >= 0.5 ? 1 : 0;
   return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
 }
-===== FICHIER : src/components/Resources.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { callFn } from '../lib/functions';
-import { KINDS, RES_CATS, stars } from '../lib/format';
-
-type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
-
-export default function Resources({ userId, initialResource, onClearInitial }: { userId: string; initialResource: string | null; onClearInitial: () => void; startOn?: 'provider' | null }) {
-  const [items, setItems] = useState<Resource[]>([]);
-  const [error, setError] = useState('');
-  
-  // Formulaire
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [kind, setKind] = useState(KINDS[0]);
-  const [cat, setCat] = useState(RES_CATS[0]);
-  const [price, setPrice] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('resources')
-      .select('id,title,description,kind,category,price,rating_avg,rating_count,provider_id,profiles(display_name)')
-      .order('created_at', { ascending: false });
-    if (err) setError(frError(err)); else setItems((data ?? []) as unknown as Resource[]);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true); setError('');
-    
-    // 1. Upload du fichier
-    let filePath = null;
-    if (file) {
-      const ext = file.name.split('.').pop();
-      const path = `${userId}/${Date.now()}.${ext}`;
-      const up = await supabase.storage.from('resources').upload(path, file);
-      if (up.error) { setError(frError(up.error)); setBusy(false); return; }
-      filePath = path;
-    }
-
-    // 2. Création de la ressource
-    const { error: err } = await supabase.from('resources').insert({
-      title: title.trim(),
-      description: desc.trim(),
-      kind, category: cat,
-      price: price ? parseFloat(price) : null,
-      provider_id: userId,
-      file_path: filePath
-    });
-    
-    if (err) setError(frError(err)); 
-    else { 
-      setTitle(''); setDesc(''); setPrice(''); setFile(null); 
-      void load(); 
-    }
-    setBusy(false);
-  }
-
-  if (initialResource) return null;
-
-  const mine = items.filter(i => i.provider_id === userId);
-  const others = items.filter(i => i.provider_id !== userId);
-
-  return (
-    <>
-      <h2>Ressources</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      
-      <div className="card">
-        <b>Publier une ressource</b>
-        <p><small>Proposez vos outils, formations ou services à la communauté.</small></p>
-        <form onSubmit={e => void publish(e)}>
-          <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
-          <textarea placeholder="Description (ce que ça contient, à qui ça sert...)" value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
-          
-          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
-            <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-          </div>
-          
-          <input type="number" placeholder="Prix en FCFA (laisser vide si gratuit)" value={price} onChange={e => setPrice(e.target.value)} />
-          
-          {/* CORRECTION ICI : accepte TOUS les formats utiles (Docs, Archives, Images) */}
-          <div style={{ margin: '15px 0', padding: 10, border: '1px dashed #ccc', borderRadius: 8 }}>
-            <label style={{ display: 'block', marginBottom: 5 }}>Ajouter un fichier (PDF, Excel, Word, ZIP, Image...)</label>
-            <input type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.txt,.csv,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp" onChange={e => setFile(e.target.files?.[0] || null)} />
-            {file && <p><small>Fichier sélectionné : {file.name}</small></p>}
-          </div>
-
-          <button disabled={!title.trim() || busy}>{busy ? 'Publication...' : 'Publier la ressource'}</button>
-        </form>
-      </div>
-
-      {/* Liste des ressources */}
-      {mine.length > 0 && <h3>Mes ressources</h3>}
-      {mine.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> <small>({r.kind})</small>
-          <p>{r.description}</p>
-          <p>{r.price ? `${r.price} FCFA` : 'Gratuit'} · {stars(r.rating_avg)} ({r.rating_count} avis)</p>
-        </div>
-      ))}
-
-      <h3>Communauté</h3>
-      {others.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> par {r.profiles?.display_name ?? 'KOMYA'}
-          <p>{r.description}</p>
-          <p>{r.price ? `${r.price} FCFA` : 'Gratuit'} · {stars(r.rating_avg)} ({r.rating_count} avis)</p>
-        </div>
-      ))}
-    </>
-  );
-}
-===== FICHIER : src/components/Attachments.tsx =====
+= FICHIER : src/components/Attachments.tsx =====
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -4545,7 +1110,7 @@ export default function Attachments({ postId }: { postId: string }) {
     </div>
   );
 }
-===== FICHIER : src/components/PostCard.tsx =====
+= FICHIER : src/components/PostCard.tsx =====
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -4775,555 +1340,572 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
     </article>
   );
 }
-===== FICHIER : src/components/Resources.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { KINDS, RES_CATS, stars } from '../lib/format';
+= FICHIER : src/main.tsx =====
+```tsx
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import './styles.css';
 
-type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
+// Capture TÔT de l'événement d'installation PWA : il ne se déclenche qu'une fois,
+// souvent avant le montage de React. On le garde pour le bouton « Installer ».
+type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+(window as unknown as { __komyaBip?: BIPEvent | null }).__komyaBip = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  (window as unknown as { __komyaBip?: BIPEvent | null }).__komyaBip = e as BIPEvent;
+  window.dispatchEvent(new Event('komya-bip'));
+});
+window.addEventListener('appinstalled', () => {
+  (window as unknown as { __komyaBip?: BIPEvent | null }).__komyaBip = null;
+  window.dispatchEvent(new Event('komya-bip'));
+});
 
-export default function Resources({ userId, initialResource, onClearInitial }: { userId: string; initialResource: string | null; onClearInitial: () => void; startOn?: 'provider' | null }) {
-  const [items, setItems] = useState<Resource[]>([]);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  
-  // Formulaire
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [kind, setKind] = useState(KINDS[0]);
-  const [cat, setCat] = useState(RES_CATS[0]);
-  const [price, setPrice] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
 
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('resources')
-      .select('id,title,description,kind,category,price,rating_avg,rating_count,provider_id,profiles(display_name)')
-      .order('created_at', { ascending: false });
-    if (err) setError(frError(err)); else setItems((data ?? []) as unknown as Resource[]);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true); setError('');
-    
-    let filePath = null;
-    if (file) {
-      const ext = file.name.split('.').pop();
-      const path = `${userId}/${Date.now()}.${ext}`;
-      const up = await supabase.storage.from('resources').upload(path, file);
-      if (up.error) { setError(frError(up.error)); setBusy(false); return; }
-      filePath = path;
-    }
-
-    const { error: err } = await supabase.from('resources').insert({
-      title: title.trim(),
-      description: desc.trim(),
-      kind, category: cat,
-      price: price ? parseFloat(price) : null,
-      provider_id: userId,
-      file_path: filePath
-    });
-    
-    if (err) setError(frError(err)); 
-    else { setTitle(''); setDesc(''); setPrice(''); setFile(null); void load(); }
-    setBusy(false);
-  }
-
-  // NOUVEAU : Partager en externe
-  async function shareExternal(r: Resource) {
-    const url = `${window.location.origin}/?resource=${r.id}`;
-    const shareData = { title: r.title, text: r.description.substring(0, 100), url };
-    if (navigator.share) { try { await navigator.share(shareData); } catch {} } 
-    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
-  }
-
-  // NOUVEAU : Partager sur le fil d'actualité
-  async function shareInternal(r: Resource) {
-    setBusy(true); setInfo('');
-    const body = `📚 Nouvelle ressource partagée : ${r.title}\n\n${r.description}\n\n👉 Retrouve-la dans l'onglet Ressources !`;
-    const { error: err } = await supabase.from('posts').insert({ body, author_id: userId, category: 'Opportunités et partenariats' });
-    if (err) setError(frError(err)); else setInfo('Ressource partagée sur l\'accueil !');
-    setBusy(false);
-    setTimeout(() => setInfo(''), 3000);
-  }
-
-  if (initialResource) return null;
-
-  const mine = items.filter(i => i.provider_id === userId);
-  const others = items.filter(i => i.provider_id !== userId);
-
-  return (
-    <>
-      <h2>Ressources</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p style={{ color: '#10b981', fontWeight: 'bold' }}>{info}</p>}
-      
-      <div className="card">
-        <b>Publier une ressource</b>
-        <p><small>Proposez vos outils, formations ou services à la communauté.</small></p>
-        <form onSubmit={e => void publish(e)}>
-          <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
-          <textarea placeholder="Description..." value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
-          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
-            <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-          </div>
-          <input type="number" placeholder="Prix en FCFA (vide = gratuit)" value={price} onChange={e => setPrice(e.target.value)} />
-          <div style={{ margin: '15px 0', padding: 10, border: '1px dashed #ccc', borderRadius: 8 }}>
-            <input type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.txt,.csv,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp" onChange={e => setFile(e.target.files?.[0] || null)} />
-          </div>
-          <button disabled={!title.trim() || busy}>{busy ? 'Publication...' : 'Publier la ressource'}</button>
-        </form>
-      </div>
-
-      {mine.length > 0 && <h3>Mes ressources</h3>}
-      {mine.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> <small>({r.kind})</small>
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-
-      <h3>Communauté</h3>
-      {others.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> par {r.profiles?.display_name ?? 'KOMYA'}
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-    </>
-  );
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined); });
 }
-===== FICHIER : src/components/Resources.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { KINDS, RES_CATS } from '../lib/format';
-
-type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
-
-export default function Resources({ userId, initialResource }: { userId: string; initialResource: string | null }) {
-  const [items, setItems] = useState<Resource[]>([]);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [kind, setKind] = useState(KINDS[0]);
-  const [cat, setCat] = useState(RES_CATS[0]);
-  const [price, setPrice] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('resources')
-      .select('id,title,description,kind,category,price,rating_avg,rating_count,provider_id,profiles(display_name)')
-      .order('created_at', { ascending: false });
-    if (err) setError(frError(err)); else setItems((data ?? []) as unknown as Resource[]);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true); setError('');
-    
-    let filePath = null;
-    if (file) {
-      const ext = file.name.split('.').pop();
-      const path = `${userId}/${Date.now()}.${ext}`;
-      const up = await supabase.storage.from('resources').upload(path, file);
-      if (up.error) { setError(frError(up.error)); setBusy(false); return; }
-      filePath = path;
-    }
-
-    const { error: err } = await supabase.from('resources').insert({
-      title: title.trim(), description: desc.trim(), kind, category: cat, price: price ? parseFloat(price) : null, provider_id: userId, file_path: filePath
-    });
-    
-    if (err) setError(frError(err)); 
-    else { setTitle(''); setDesc(''); setPrice(''); setFile(null); void load(); }
-    setBusy(false);
-  }
-
-  async function shareExternal(r: Resource) {
-    const url = `${window.location.origin}/?resource=${r.id}`;
-    const shareData = { title: r.title, text: r.description.substring(0, 100), url };
-    if (navigator.share) { try { await navigator.share(shareData); } catch {} } 
-    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
-  }
-
-  async function shareInternal(r: Resource) {
-    setBusy(true); setInfo('');
-    const body = `📚 Nouvelle ressource partagée : ${r.title}\n\n${r.description}\n\n👉 Retrouve-la dans l'onglet Ressources !`;
-    const { error: err } = await supabase.from('posts').insert({ body, author_id: userId, category: 'Opportunités et partenariats' });
-    if (err) setError(frError(err)); else setInfo('Ressource partagée sur l\'accueil !');
-    setBusy(false); setTimeout(() => setInfo(''), 3000);
-  }
-
-  if (initialResource) return null;
-
-  const mine = items.filter(i => i.provider_id === userId);
-  const others = items.filter(i => i.provider_id !== userId);
-
-  return (
-    <>
-      <h2>Ressources</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p style={{ color: '#10b981', fontWeight: 'bold' }}>{info}</p>}
-      
-      <div className="card">
-        <b>Publier une ressource</b>
-        <form onSubmit={e => void publish(e)}>
-          <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
-          <textarea placeholder="Description..." value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
-          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
-            <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-          </div>
-          <input type="number" placeholder="Prix en FCFA (vide = gratuit)" value={price} onChange={e => setPrice(e.target.value)} />
-          <div style={{ margin: '15px 0', padding: 10, border: '1px dashed #ccc', borderRadius: 8 }}>
-            <input type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.txt,.csv,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp" onChange={e => setFile(e.target.files?.[0] || null)} />
-          </div>
-          <button disabled={!title.trim() || busy}>{busy ? 'Publication...' : 'Publier la ressource'}</button>
-        </form>
-      </div>
-
-      {mine.length > 0 && <h3>Mes ressources</h3>}
-      {mine.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> <small>({r.kind})</small>
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-
-      <h3>Communauté</h3>
-      {others.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> par {r.profiles?.display_name ?? 'KOMYA'}
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-    </>
-  );
-}
-===== FICHIER : src/components/Resources.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { KINDS, RES_CATS } from '../lib/format';
-
-type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
-
-// CORRECTION 1 : On ajoute startOn et onClearInitial dans les props
-export default function Resources({ userId, initialResource, startOn, onClearInitial }: { userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void }) {
-  const [items, setItems] = useState<Resource[]>([]);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [kind, setKind] = useState(KINDS[0]);
-  const [cat, setCat] = useState(RES_CATS[0]);
-  const [price, setPrice] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('resources')
-      .select('id,title,description,kind,category,price,rating_avg,rating_count,provider_id,profiles(display_name)')
-      .order('created_at', { ascending: false });
-    if (err) setError(frError(err)); else setItems((data ?? []) as unknown as Resource[]);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true); setError('');
-    
-    // CORRECTION 2 : On précise que filePath peut être un texte ou null
-    let filePath: string | null = null;
-    if (file) {
-      const ext = file.name.split('.').pop();
-      const path = `${userId}/${Date.now()}.${ext}`;
-      const up = await supabase.storage.from('resources').upload(path, file);
-      if (up.error) { setError(frError(up.error)); setBusy(false); return; }
-      filePath = path;
-    }
-
-    const { error: err } = await supabase.from('resources').insert({
-      title: title.trim(), description: desc.trim(), kind, category: cat, price: price ? parseFloat(price) : null, provider_id: userId, file_path: filePath
-    });
-    
-    if (err) setError(frError(err)); 
-    else { setTitle(''); setDesc(''); setPrice(''); setFile(null); void load(); }
-    setBusy(false);
-  }
-
-  async function shareExternal(r: Resource) {
-    const url = `${window.location.origin}/?resource=${r.id}`;
-    const shareData = { title: r.title, text: r.description.substring(0, 100), url };
-    if (navigator.share) { try { await navigator.share(shareData); } catch {} } 
-    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
-  }
-
-  async function shareInternal(r: Resource) {
-    setBusy(true); setInfo('');
-    const body = `📚 Nouvelle ressource partagée : ${r.title}\n\n${r.description}\n\n👉 Retrouve-la dans l'onglet Ressources !`;
-    const { error: err } = await supabase.from('posts').insert({ body, author_id: userId, category: 'Opportunités et partenariats' });
-    if (err) setError(frError(err)); else setInfo('Ressource partagée sur l\'accueil !');
-    setBusy(false); setTimeout(() => setInfo(''), 3000);
-  }
-
-  if (initialResource) return null;
-
-  const mine = items.filter(i => i.provider_id === userId);
-  const others = items.filter(i => i.provider_id !== userId);
-
-  return (
-    <>
-      <h2>Ressources</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p style={{ color: '#10b981', fontWeight: 'bold' }}>{info}</p>}
-      
-      <div className="card">
-        <b>Publier une ressource</b>
-        <form onSubmit={e => void publish(e)}>
-          <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
-          <textarea placeholder="Description..." value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
-          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
-            <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-          </div>
-          <input type="number" placeholder="Prix en FCFA (vide = gratuit)" value={price} onChange={e => setPrice(e.target.value)} />
-          <div style={{ margin: '15px 0', padding: 10, border: '1px dashed #ccc', borderRadius: 8 }}>
-            <input type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.txt,.csv,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp" onChange={e => setFile(e.target.files?.[0] || null)} />
-          </div>
-          <button disabled={!title.trim() || busy}>{busy ? 'Publication...' : 'Publier la ressource'}</button>
-        </form>
-      </div>
-
-      {mine.length > 0 && <h3>Mes ressources</h3>}
-      {mine.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> <small>({r.kind})</small>
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-
-      <h3>Communauté</h3>
-      {others.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> par {r.profiles?.display_name ?? 'KOMYA'}
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-    </>
-  );
-}
-===== FICHIER : src/components/Resources.tsx =====
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { KINDS, RES_CATS } from '../lib/format';
-
-type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
-
-export default function Resources({ userId, initialResource }: { userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void }) {
-  const [items, setItems] = useState<Resource[]>([]);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [kind, setKind] = useState(KINDS[0]);
-  const [cat, setCat] = useState(RES_CATS[0]);
-  const [price, setPrice] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('resources')
-      .select('id,title,description,kind,category,price,rating_avg,rating_count,provider_id,profiles(display_name)')
-      .order('created_at', { ascending: false });
-      
-    if (err) { 
-      console.error("Erreur Supabase Resources:", err);
-      setError(frError(err)); 
-    } else { 
-      setItems((data ?? []) as unknown as Resource[]); 
-    }
-  }, []);
-  
-  useEffect(() => { void load(); }, [load]);
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true); setError(''); setInfo('');
-    
-    let filePath: string | null = null;
-    if (file) {
-      const ext = file.name.split('.').pop();
-      const path = `${userId}/${Date.now()}.${ext}`;
-      const up = await supabase.storage.from('resources').upload(path, file);
-      if (up.error) { setError(frError(up.error)); setBusy(false); return; }
-      filePath = path;
-    }
-
-    const { error: err } = await supabase.from('resources').insert({
-      title: title.trim(), description: desc.trim(), kind, category: cat, price: price ? parseFloat(price) : null, provider_id: userId, file_path: filePath
-    });
-    
-    if (err) setError(frError(err)); 
-    else { setTitle(''); setDesc(''); setPrice(''); setFile(null); void load(); setInfo('Ressource publiée !'); }
-    setBusy(false);
-  }
-
-  async function shareExternal(r: Resource) {
-    const url = `${window.location.origin}/?resource=${r.id}`;
-    const shareData = { title: r.title, text: r.description.substring(0, 100), url };
-    if (navigator.share) { try { await navigator.share(shareData); } catch {} } 
-    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
-  }
-
-  async function shareInternal(r: Resource) {
-    setBusy(true); setInfo('');
-    const body = `📚 Nouvelle ressource partagée : ${r.title}\n\n${r.description}\n\n👉 Retrouve-la dans l'onglet Ressources !`;
-    const { error: err } = await supabase.from('posts').insert({ body, author_id: userId, category: 'Opportunités et partenariats' });
-    if (err) setError(frError(err)); else setInfo('Ressource partagée sur l\'accueil !');
-    setBusy(false); setTimeout(() => setInfo(''), 3000);
-  }
-    if (initialResource) return null;
-
-  const mine = items.filter(i => i.provider_id === userId);
-  const others = items.filter(i => i.provider_id !== userId);
-
-  return (
-    <>
-      <h2>Ressources</h2>
-      {error && <p className="error" role="alert" style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 8 }}>{error}</p>}
-      {info && <p style={{ color: '#10b981', fontWeight: 'bold' }}>{info}</p>}
-      
-      <div className="card">
-        <b>Publier une ressource</b>
-        <form onSubmit={e => void publish(e)}>
-          <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
-          <textarea placeholder="Description..." value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
-          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
-            <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-          </div>
-          <input type="number" placeholder="Prix en FCFA (vide = gratuit)" value={price} onChange={e => setPrice(e.target.value)} />
-          <div style={{ margin: '15px 0', padding: 10, border: '1px dashed #ccc', borderRadius: 8 }}>
-            <input type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.txt,.csv,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp" onChange={e => setFile(e.target.files?.[0] || null)} />
-          </div>
-          <button disabled={!title.trim() || busy}>{busy ? 'Publication...' : 'Publier la ressource'}</button>
-        </form>
-      </div>
-
-      {mine.length > 0 && <h3>Mes ressources</h3>}
-      {mine.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> <small>({r.kind})</small>
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-
-      <h3>Communauté</h3>
-      {others.map(r => (
-        <div className="card" key={r.id}>
-          <b>{r.title}</b> par {r.profiles?.display_name ?? 'KOMYA'}
-          <p>{r.description}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
-            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
-          </div>
-        </div>
-      ))}
-    </>
-  );
-}
-===== FICHIER : src/components/InstallPrompt.tsx =====
+```
+= FICHIER : src/components/InstallPrompt.tsx =====
+```tsx
 import { useEffect, useState } from 'react';
 
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+const getEvt = () => (window as unknown as { __komyaBip?: BIPEvent | null }).__komyaBip ?? null;
 
 export default function InstallPrompt() {
-  const [evt, setEvt] = useState<BIPEvent | null>(null);
+  const [evt, setEvt] = useState<BIPEvent | null>(getEvt());
   const [hidden, setHidden] = useState(false);
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const [installed, setInstalled] = useState(
+    window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
   useEffect(() => {
-    const h = (e: Event) => { e.preventDefault(); setEvt(e as BIPEvent); };
-    window.addEventListener('beforeinstallprompt', h);
-    return () => window.removeEventListener('beforeinstallprompt', h);
+    const sync = () => { setEvt(getEvt()); };
+    window.addEventListener('komya-bip', sync);
+    window.addEventListener('appinstalled', () => { setInstalled(true); });
+    return () => { window.removeEventListener('komya-bip', sync); };
   }, []);
 
-  if (standalone || hidden) return null;
+  if (installed || hidden) return null;
+
+  async function install() {
+    if (!evt) return;
+    await evt.prompt();
+    const choice = await evt.userChoice;
+    if (choice.outcome === 'accepted') setInstalled(true);
+    setEvt(null);
+  }
 
   return (
-    <div className="card" style={{ border: '1px solid #10b981', backgroundColor: '#f0fdf4', marginBottom: '16px', padding: '12px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-        <div>
-          <b>📲 Installer KOMYA</b>
-          <p style={{ margin: '4px 0 0', fontSize: '0.85em', color: '#666' }}>
-            {ios ? "Appuie sur Partager ↗️ puis « Sur l'écran d'accueil »." : "Ajoute l'application à ton écran d'accueil."}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          {evt ? (
-            <button onClick={() => void evt.prompt().then(() => setEvt(null))} style={{ padding: '8px 12px', background: '#10b981', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
-              Installer
-            </button>
-          ) : (
-            <button onClick={() => alert("Ouvre le menu de ton navigateur et choisis 'Installer l'application' ou 'Ajouter à l'écran d'accueil'.")} style={{ padding: '8px 12px', background: '#10b981', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
-              Comment faire ?
-            </button>
-          )}
-          <button className="secondary" onClick={() => setHidden(true)} style={{ padding: '8px 12px', background: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-            Plus tard
-          </button>
-        </div>
-      </div>
+    <div className="card">
+      <b>📲 Installer l'application KOMYA</b>
+      {evt ? (
+        <>
+          <p><small>Installation en un touche : KOMYA s'ouvrira comme une vraie application, sans passer par le navigateur.</small></p>
+          <p><button onClick={() => void install()}>Installer maintenant</button></p>
+        </>
+      ) : ios ? (
+        <p><small>Sur iPhone : touchez le bouton Partager puis « Sur l'écran d'accueil ».</small></p>
+      ) : (
+        <p><small>Sur Android : menu ⋮ de Chrome (en haut à droite) puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».</small></p>
+      )}
+      <button className="secondary" onClick={() => setHidden(true)}>Plus tard</button>
     </div>
   );
 }
+```
+= FICHIER : src/components/Resources.tsx =====
+```tsx
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { RES_CATS } from '../lib/format';
+
+// Schéma réel : resources(id, title, summary, body, file_path, category, published, created_by, created_at)
+type Resource = {
+  id: string; title: string; summary: string | null; body: string | null; category: string | null;
+  file_path: string | null; published: boolean; created_by: string | null; created_at: string;
+  profiles: { display_name: string } | null;
+};
+
+export default function Resources({ userId, initialResource, onClearInitial }: {
+  userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void;
+}) {
+  const [items, setItems] = useState<Resource[]>([]);
+  const [favs, setFavs] = useState<string[]>([]);
+  const [staff, setStaff] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [cat, setCat] = useState('Toutes');
+  const [open, setOpen] = useState<string | null>(initialResource);
+  const [form, setForm] = useState({ title: '', summary: '', body: '', category: RES_CATS[0] });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setError('');
+    const [r, f, ro] = await Promise.all([
+      supabase.from('resources').select('id,title,summary,body,category,file_path,published,created_by,created_at,profiles!resources_created_by_fkey(display_name)')
+        .order('created_at', { ascending: false }).limit(100),
+      supabase.from('resource_favorites').select('resource_id').eq('user_id', userId),
+      supabase.from('user_roles').select('role').eq('user_id', userId),
+    ]);
+    if (r.error ?? f.error ?? ro.error) { setError(frError(r.error ?? f.error ?? ro.error)); return; }
+    setItems((r.data ?? []) as unknown as Resource[]);
+    setFavs((f.data ?? []).map(x => x.resource_id as string));
+    setStaff((ro.data ?? []).length > 0);
+  }, [userId]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function toggleFav(id: string) {
+    if (favs.includes(id)) {
+      const { error: err } = await supabase.from('resource_favorites').delete().eq('resource_id', id).eq('user_id', userId);
+      if (!err) setFavs(favs.filter(f => f !== id));
+    } else {
+      const { error: err } = await supabase.from('resource_favorites').insert({ resource_id: id, user_id: userId });
+      if (err && (err as { code?: string }).code !== '23505') setError(frError(err));
+      else setFavs([...favs, id]);
+    }
+  }
+
+  async function publish(e: FormEvent) {
+    e.preventDefault();
+    if (!form.title.trim() || busy) return;
+    setBusy(true); setError('');
+    const { error: err } = await supabase.from('resources').insert({
+      title: form.title.trim(), summary: form.summary.trim() || null, body: form.body.trim() || null,
+      category: form.category, published: true, created_by: userId,
+    });
+    if (err) setError(frError(err));
+    else { setForm({ title: '', summary: '', body: '', category: RES_CATS[0] }); setShowForm(false); setInfo('Ressource publiée !'); void load(); setTimeout(() => setInfo(''), 3000); }
+    setBusy(false);
+  }
+
+  async function shareExternal(r: Resource) {
+    const url = `${window.location.origin}/?resource=${r.id}`;
+    if (navigator.share) { try { await navigator.share({ title: r.title, text: r.summary ?? 'Ressource KOMYA', url }); } catch { /* annulé */ } }
+    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
+  }
+
+  async function shareInternal(r: Resource) {
+    const { error: err } = await supabase.from('posts').insert({
+      body: `📚 Ressource à découvrir : ${r.title}\n\n${r.summary ?? ''}\n\n👉 Ouvre l'onglet Ressources pour la consulter.`,
+      author_id: userId, category: 'Conseils et pratiques',
+    });
+    if (err) setError(frError(err)); else { setInfo('Partagée sur le fil d\'accueil !'); setTimeout(() => setInfo(''), 3000); }
+  }
+
+  const shown = cat === 'Toutes' ? items : items.filter(i => i.category === cat);
+  const favItems = items.filter(i => favs.includes(i.id));
+  const detail = open ? items.find(i => i.id === open) : null;
+
+  if (detail) {
+    return (
+      <>
+        <button className="secondary" onClick={() => { setOpen(null); if (onClearInitial) onClearInitial(); }}>← Retour aux ressources</button>
+        <article className="card">
+          <small className="cat">{detail.category ?? 'Ressource'}</small>
+          <h3 style={{ margin: '6px 0' }}>{detail.title}</h3>
+          {detail.summary && <p><b>{detail.summary}</b></p>}
+          {detail.body && <div style={{ whiteSpace: 'pre-wrap' }}>{detail.body}</div>}
+          <p><small>Par {detail.profiles?.display_name ?? 'KOMYA'} · {new Date(detail.created_at).toLocaleDateString('fr-FR')}</small></p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="secondary" onClick={() => void toggleFav(detail.id)}>{favs.includes(detail.id) ? '❤️ Enregistrée' : '🤍 Enregistrer'}</button>
+            <button className="secondary" onClick={() => void shareExternal(detail)}>🔗 Partager</button>
+          </div>
+        </article>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h2>Ressources</h2>
+      {error && <p className="error" role="alert">{error}</p>}
+      {info && <p role="status">{info}</p>}
+      {staff && <button className={showForm ? 'secondary' : ''} onClick={() => setShowForm(!showForm)}>{showForm ? 'Fermer' : '+ Publier une ressource'}</button>}
+      {showForm && (
+        <form className="card" onSubmit={e => void publish(e)}>
+          <b>Nouvelle ressource</b>
+          <input aria-label="Titre" placeholder="Titre" required minLength={3} maxLength={120} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
+          <input aria-label="Résumé" placeholder="Résumé court" maxLength={200} value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} />
+          <textarea aria-label="Contenu" placeholder="Contenu de la ressource…" rows={6} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
+          <select aria-label="Catégorie" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
+          <button disabled={busy}>{busy ? 'Publication…' : 'Publier'}</button>
+        </form>
+      )}
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '6px 0' }}>
+        {['Toutes', ...RES_CATS].map(c => (
+          <button key={c} className={cat === c ? '' : 'secondary'} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c)}>{c}</button>
+        ))}
+      </div>
+      {favItems.length > 0 && <h3>❤️ Mes ressources enregistrées</h3>}
+      {favItems.map(r => <ResourceCard key={r.id} r={r} userId={userId} favs={favs} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onPost={() => void shareInternal(r)} />)}
+      <h3>Catalogue</h3>
+      {shown.length === 0 && <p>Aucune ressource dans cette catégorie pour le moment.</p>}
+      {shown.filter(r => !favs.includes(r.id)).map(r => <ResourceCard key={r.id} r={r} userId={userId} favs={favs} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onPost={() => void shareInternal(r)} />)}
+    </>
+  );
+}
+
+function ResourceCard({ r, userId, favs, onFav, onOpen, onShare, onPost }: {
+  r: Resource; userId: string; favs: string[]; onFav: () => void; onOpen: () => void; onShare: () => void; onPost: () => void;
+}) {
+  const fav = favs.includes(r.id);
+  return (
+    <article className="card">
+      <small className="cat">{r.category ?? 'Ressource'}</small>
+      <b style={{ display: 'block', margin: '4px 0' }}>{r.title}</b>
+      {r.summary && <p>{r.summary}</p>}
+      <p><small>Par {r.profiles?.display_name ?? 'KOMYA'} · {new Date(r.created_at).toLocaleDateString('fr-FR')}</small></p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="secondary" onClick={onOpen}>📖 Lire</button>
+        <button className="secondary" onClick={onFav}>{fav ? '❤️' : '🤍'}</button>
+        <button className="secondary" onClick={onShare}>🔗</button>
+        <button className="secondary" onClick={onPost}>📢</button>
+      </div>
+    </article>
+  );
+}
+```
+= FICHIER : src/components/Challenges.tsx =====
+```tsx
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+
+type Challenge = { id: string; title: string; description: string; objective: string | null; difficulty: string; duration_days: number | null; ends_at: string | null; kind: 'campagne' | 'express'; by_member: boolean; created_by: string | null; profiles: { display_name: string } | null };
+type Action = { id: string; challenge_id: string; title: string };
+type Part = { challenge_id: string; status: string };
+const LEVELS: Record<string, string> = { easy: 'Facile', intermediate: 'Moyen', advanced: 'Difficile' };
+const EMPTY = { title: '', description: '', objective: '', difficulty: 'easy', kind: 'express', duration_days: 7, actions: '' };
+
+export default function Challenges({ userId }: { userId: string }) {
+  const [list, setList] = useState<Challenge[]>([]);
+  const [parts, setParts] = useState<Part[]>([]);
+  const [actions, setActions] = useState<Action[]>([]);
+  const [done, setDone] = useState<string[]>([]);
+  const [staff, setStaff] = useState(false);
+  const [form, setForm] = useState(EMPTY);
+  const [showForm, setShowForm] = useState(false);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    setError('');
+    // Les défis à durée limitée expirés ne sont plus proposés.
+    const now = new Date().toISOString();
+    const [c, p, r] = await Promise.all([
+      supabase.from('challenges').select('id,title,description,objective,difficulty,duration_days,ends_at,kind,by_member,created_by,profiles!challenges_created_by_fkey(display_name)')
+        .eq('status', 'published').or(`ends_at.is.null,ends_at.gt.${now}`).order('created_at', { ascending: false }).limit(60),
+      supabase.from('challenge_participants').select('challenge_id,status').eq('user_id', userId),
+      supabase.from('user_roles').select('role').eq('user_id', userId),
+    ]);
+    const err = c.error ?? p.error ?? r.error;
+    if (err) { setError(frError(err)); return; }
+    const chs = (c.data ?? []) as unknown as Challenge[];
+    setList(chs); setParts((p.data ?? []) as Part[]); setStaff((r.data ?? []).length > 0);
+    if (chs.length) {
+      const [a, d] = await Promise.all([
+        supabase.from('challenge_actions').select('id,challenge_id,title').in('challenge_id', chs.map(x => x.id)).order('position'),
+        supabase.from('challenge_action_progress').select('action_id').eq('user_id', userId),
+      ]);
+      if (a.error ?? d.error) { setError(frError(a.error ?? d.error)); return; }
+      setActions((a.data ?? []) as Action[]); setDone((d.data ?? []).map(x => x.action_id as string));
+    }
+  }, [userId]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function rpc(fn: string, args: Record<string, unknown>, ok?: string) {
+    setError(''); setMsg('');
+    const { error: err } = await supabase.rpc(fn, args);
+    if (err) setError(frError(err)); else { if (ok) setMsg(ok); void load(); }
+  }
+  async function create(e: FormEvent) {
+    e.preventDefault(); setError(''); setMsg('');
+    // Un défi sur plusieurs jours se termine automatiquement après sa durée.
+    const ends = form.kind === 'campagne' ? new Date(Date.now() + Math.max(1, form.duration_days) * 86400000).toISOString() : null;
+    const { data, error: err } = await supabase.from('challenges').insert({
+      title: form.title.trim(), description: form.description.trim(), objective: form.objective.trim() || null, difficulty: form.difficulty, kind: form.kind,
+      duration_days: form.kind === 'express' ? null : form.duration_days, ends_at: ends, status: 'published', created_by: userId, by_member: !staff,
+    }).select('id').single();
+    if (err || !data) { setError(frError(err)); return; }
+    const lines = form.actions.split('\n').map(s => s.trim()).filter(Boolean);
+    if (lines.length) {
+      const { error: err2 } = await supabase.from('challenge_actions').insert(lines.map((title, i) => ({ challenge_id: data.id as string, title, position: i })));
+      if (err2) { setError(frError(err2)); return; }
+    }
+    setForm(EMPTY); setShowForm(false); setMsg('Ton défi est publié : les autres membres peuvent le relever.'); void load();
+  }
+  async function withdraw(id: string) {
+    const { error: err } = await supabase.from('challenges').update({ status: 'archived' }).eq('id', id);
+    if (err) setError(frError(err)); else void load();
+  }
+
+  return (
+    <>
+      <h2>Défis</h2>
+      <p><small>Relève un défi pour progresser, ou propose le tien à la communauté.</small></p>
+      <button className={showForm ? 'secondary' : ''} onClick={() => setShowForm(!showForm)}>{showForm ? 'Fermer' : '+ Créer un défi'}</button>
+      {showForm && (
+        <form className="card" onSubmit={e => void create(e)}>
+          <b>Créer un défi</b>
+          <input aria-label="Titre" placeholder="Titre du défi" required minLength={3} maxLength={120} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
+          <textarea aria-label="Description" placeholder="Que doit faire le membre ?" required minLength={10} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+          <input aria-label="Objectif" placeholder="Objectif (ce que ça lui apporte)" value={form.objective} onChange={e => setForm({ ...form, objective: e.target.value })} />
+          <select aria-label="Difficulté" value={form.difficulty} onChange={e => setForm({ ...form, difficulty: e.target.value })}>{Object.entries(LEVELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <select aria-label="Type de défi" value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}><option value="express">Défi express (à faire tout de suite)</option><option value="campagne">Défi sur plusieurs jours</option></select>
+          {form.kind === 'campagne' && <input type="number" aria-label="Durée en jours" min={1} max={365} value={form.duration_days} onChange={e => setForm({ ...form, duration_days: Number(e.target.value) })} />}
+          {form.kind === 'campagne' && <textarea aria-label="Étapes" placeholder="Étapes à cocher, une par ligne (facultatif)" value={form.actions} onChange={e => setForm({ ...form, actions: e.target.value })} />}
+          <button>Publier le défi</button>
+        </form>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      {msg && <p role="status">{msg}</p>}
+      {list.length === 0 && <p>Aucun défi disponible pour le moment. Crée le premier !</p>}
+      {list.map(c => {
+        const p = parts.find(x => x.challenge_id === c.id);
+        const completed = p?.status === 'completed';
+        const acts = actions.filter(a => a.challenge_id === c.id);
+        const joined = !!p && p.status !== 'withdrawn';
+        return (
+          <article className="card" key={c.id}>
+            <b>{c.title}</b>
+            <p><small className="cat">{c.kind === 'express' ? 'Express' : `${c.duration_days ?? '?'} jours`}</small><small className="cat">{LEVELS[c.difficulty] ?? c.difficulty}</small><small className="cat">{c.by_member ? `Par ${c.profiles?.display_name ?? 'un membre'}` : 'Défi KOMYA'}</small></p>
+            {c.ends_at && <p><small>⏳ Se termine le {new Date(c.ends_at).toLocaleDateString('fr-FR')}</small></p>}
+            <p>{c.description}</p>
+            {c.objective && <p><small>Objectif : {c.objective}</small></p>}
+            {completed ? <p><b>✅ Défi terminé, bravo !</b></p> : (
+              <>
+                {c.kind === 'campagne' && !joined && <button className="secondary" onClick={() => void rpc('komya_join_challenge', { cid: c.id })}>Participer</button>}
+                {joined && acts.map(a => (
+                  <label key={a.id} style={{ display: 'block', margin: '6px 0' }}>
+                    <input type="checkbox" checked={done.includes(a.id)} onChange={e => void rpc('komya_toggle_action', { aid: a.id, done: e.target.checked })} /> {a.title}
+                  </label>
+                ))}
+                <button onClick={() => void rpc('komya_complete_challenge', { cid: c.id }, 'Défi terminé : bravo !')}>{c.kind === 'express' ? 'Fait !' : 'J’ai terminé ce défi'}</button>
+              </>
+            )}
+            {(c.created_by === userId || staff) && <> <button className="secondary" onClick={() => void withdraw(c.id)}>Retirer ce défi</button></>}
+          </article>
+        );
+      })}
+    </>
+  );
+}
+```
+= FICHIER : src/components/Feed.tsx =====
+```tsx
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { callFn } from '../lib/functions';
+import PostCard from './PostCard';
+import Lives from './Lives';
+import type { Post } from './PostCard';
+
+const PAGE = 20;
+
+export default function Feed({ userId, staff = false, onGo }: { userId: string; staff?: boolean; onGo?: (tab: 'publier' | 'challenges' | 'resources') => void }) {
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [more, setMore] = useState(true);
+
+  const load = useCallback(async (offset: number) => {
+    setLoading(true);
+    const { data, error: err } = await supabase.from('posts')
+      .select('id,body,created_at,author_id,category,pinned,views,profiles!posts_author_id_fkey(display_name,avatar_url)')
+      .is('deleted_at', null).is('network_id', null).order('pinned', { ascending: false }).order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
+    setLoading(false);
+    if (err) { setError(frError(err)); return; }
+    const rows = (data ?? []) as unknown as Post[];
+    setPosts(prev => (offset === 0 ? rows : [...prev, ...rows]));
+    setMore(rows.length === PAGE);
+  }, []);
+  useEffect(() => { void load(0); }, [load]);
+
+  async function remove(id: string) {
+    const msg = await callFn('delete-post', { post_id: id });
+    if (msg) setError(msg); else setPosts(p => p.filter(x => x.id !== id));
+  }
+
+  return (
+    <>
+      <section className="hero">
+        <small>VOTRE ESPACE ENTREPRENEURIAL</small>
+        <h1>Les bonnes connexions font avancer les projets.</h1>
+      </section>
+      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '4px 0 8px' }}>
+        <button className="secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => onGo?.('publier')}>➕ Publier</button>
+        <button className="secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => onGo?.('challenges')}>🎯 Défis</button>
+        <button className="secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => onGo?.('resources')}>📚 Ressources</button>
+      </div>
+      <Lives userId={userId} />
+      {error && <p className="error" role="alert">{error}</p>}
+      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
+      {!loading && posts.length === 0 && !error && <p>Aucune publication pour le moment. Appuie sur ➕ Publier pour lancer la conversation.</p>}
+      {loading && <p>Chargement…</p>}
+      {more && !loading && posts.length > 0 && <button className="secondary" onClick={() => void load(posts.length)}>Voir plus</button>}
+    </>
+  );
+}
+```
+= FICHIER : src/App.tsx =====
+```tsx
+import { useCallback, useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from './lib/supabase';
+import { callFn } from './lib/functions';
+import { logoFull } from './logos';
+import AuthScreen from './components/AuthScreen';
+import Feed from './components/Feed';
+import Reseau from './components/Reseau';
+import Challenges from './components/Challenges';
+import Resources from './components/Resources';
+import Messages from './components/Messages';
+import Notifications from './components/Notifications';
+import Admin from './components/Admin';
+import ProfileForm from './components/ProfileForm';
+import PostComposer from './components/PostComposer';
+import Legal from './components/Legal';
+import Share from './components/Share';
+import InstallPrompt from './components/InstallPrompt';
+import Onboarding from './components/Onboarding';
+
+type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
+const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [tab, setTab] = useState<Tab>('home');
+  const [roles, setRoles] = useState<string[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [resourceId, setResourceId] = useState<string | null>(null);
+  const [startOn, setStartOn] = useState<'provider' | null>(null);
+  const [resourcesVisited, setResourcesVisited] = useState(false);
+  const uid = session?.user.id;
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const refreshUnread = useCallback(async () => {
+    if (!uid) return;
+    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
+    setUnread(count ?? 0);
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) { setRoles([]); setUnread(0); return; }
+    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
+    void refreshUnread();
+    const ch = supabase.channel(`notif-${uid}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
+      .subscribe();
+    void supabase.rpc('komya_mark_delivered');
+    const inbox = supabase.channel(`inbox-${uid}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => { if ((payload.new as { sender_id?: string }).sender_id !== uid) void supabase.rpc('komya_mark_delivered'); })
+      .subscribe();
+    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
+  }, [uid, refreshUnread]);
+
+  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
+  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+
+  useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
+
+  async function deleteAccount() {
+    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
+    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
+    const m = await callFn('delete-account', {});
+    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
+    await supabase.auth.signOut();
+  }
+
+  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
+  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
+
+  const staff = roles.length > 0;
+  return (
+    <>
+      <header>
+        <img src={logoFull} alt="KOMYA" className="logo" />
+        <nav>
+          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')}>💬</button>
+          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
+          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
+          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
+        </nav>
+      </header>
+      <main className="main">
+        <InstallPrompt />
+        {tab === 'home' && (
+          <>
+            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
+            <Feed userId={uid} staff={staff} onGo={(t) => setTab(t)} />
+          </>
+        )}
+        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
+        {tab === 'publier' && (
+          <>
+            <h2>Publier</h2>
+            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
+            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
+          </>
+        )}
+        {tab === 'challenges' && <Challenges userId={uid} />}
+        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
+        {tab === 'messages' && <Messages userId={uid} />}
+        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
+        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
+        {tab === 'legal' && <Legal />}
+        {tab === 'profile' && (
+          <>
+            <ProfileForm userId={uid} />
+            <div className="card">
+              <b>🏪 Espace prestataire</b>
+              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
+              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
+            </div>
+            <Share userId={uid} />
+            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
+            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
+            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
+          </>
+        )}
+      </main>
+      <div className="tabbar">
+        {TABS.map(([k, icon, label]) => (
+          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
+            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+```
+= FICHIER : supabase/migrations/0011_komya_challenges_expiry.sql =====
+```sql
+-- 0011 : clôturer automatiquement les défis à durée limitée expirés
+update public.challenges
+set status = 'closed'
+where status = 'published'
+  and ends_at is not null
+  and ends_at < now();
+
+-- Les défis sans date de fin restent ouverts.
+```
