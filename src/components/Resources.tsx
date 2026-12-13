@@ -6,15 +6,20 @@ import { KINDS, RES_CATS } from '../lib/format';
 
 type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
 
-// CORRECTION 1 : On ajoute startOn et onClearInitial dans les props
-export default function Resources({ userId, initialResource, startOn, onClearInitial }: { userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void }) {
+export default function Resources({
+  userId,
+  initialResource
+}: {
+  userId: string;
+  initialResource: string | null;
+}) {
   const [items, setItems] = useState<Resource[]>([]);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
-  const [kind, setKind] = useState(KINDS[0]);
+  const [kind, setKind] = useState(Object.keys(KINDS)[0]);
   const [cat, setCat] = useState(RES_CATS[0]);
   const [price, setPrice] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -84,7 +89,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
           <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
           <textarea placeholder="Description..." value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
           <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
+            <select value={kind} onChange={e => setKind(e.target.value)}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
           </div>
           <input type="number" placeholder="Prix en FCFA (vide = gratuit)" value={price} onChange={e => setPrice(e.target.value)} />

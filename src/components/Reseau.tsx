@@ -55,7 +55,7 @@ export default function Reseau({ userId, onOpenResource }: { userId: string; onO
             <div className="card" key={m.id}>
               <p style={{ display: 'flex', alignItems: 'center', gap: 10, margin: 0 }}><Avatar name={m.display_name} url={m.avatar_url} size={44} /><b>{m.display_name}</b></p>{m.is_provider && <small className="cat">Prestataire</small>}
               <p><small>{[m.business_name, m.sector, [m.city, m.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Profil à compléter'}</small></p>
-              {m.is_provider && <p><small>{CONTROL[m.control_level]}</small></p>}
+              {m.is_provider && <p><small>{CONTROL[m.control_level as keyof typeof CONTROL]}</small></p>}
               <button className="secondary" onClick={() => setOpen(m.id)}>Voir le profil</button>
             </div>
           ))}

@@ -165,7 +165,9 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       <h3>Mes ressources</h3>
       {mine.length === 0 && <p>Tu n’as pas encore publié de ressource.</p>}
       {mine.map(r => (
-        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">{KINDS[r.kind] ?? r.kind}</small>
+        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">
+  {KINDS[r.kind as keyof typeof KINDS] ?? r.kind}
+</small>
           <p><small>{r.suspended_at ? 'Suspendue par la modération' : r.expires_at && new Date(r.expires_at) < new Date() ? 'Expirée' : r.published ? 'Publiée' : 'Suspendue par toi'} · {stats[r.id]?.access_count ?? 0} accès · {stars(stats[r.id]?.avg_rating)}{stats[r.id]?.review_count ? ` (${stats[r.id].review_count} avis)` : ''}</small></p>
           {r.expires_at && <p><Countdown until={r.expires_at} /></p>}
           <div className="row">

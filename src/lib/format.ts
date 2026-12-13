@@ -16,18 +16,34 @@ export const INTRO_CTXS = [
 ];
 
 export const GROUP_CATS = ['Général', 'Projets', 'Questions', 'Annonces'];
-export const CONTROL = ['Public', 'Privé'];
-export const DELIVERY = ['En ligne', 'Présentiel', 'Mixte'];
-export const KINDS = ['Formation', 'Outil', 'Service', 'Modèle'];
+export const CONTROL: Record<number, string> = {
+  0: 'Non vérifié',
+  1: 'Informations fournies',
+  2: 'Documents vérifiés',
+  3: 'Contrôle renforcé'
+};
+
+export const DELIVERY: Record<string, string> = {
+  'En ligne': 'En ligne',
+  'Présentiel': 'Présentiel',
+  'Mixte': 'Mixte'
+};
+
+export const KINDS: Record<string, string> = {
+  'Formation': 'Formation',
+  'Outil': 'Outil',
+  'Service': 'Service',
+  'Modèle': 'Modèle'
+};
 export const RES_CATS = ['Business', 'Marketing', 'Finance', 'Juridique', 'Tech'];
 
-export const BADGES = [
-  { min: 0, label: 'Débutant' },
-  { min: 50, label: 'Apprenti' },
-  { min: 100, label: 'Confirmé' },
-  { min: 200, label: 'Expert' },
-  { min: 500, label: 'Maître' },
-];
+export const BADGES: Record<string, string> = {
+  debutant: 'Débutant',
+  apprenti: 'Apprenti',
+  confirme: 'Confirmé',
+  expert: 'Expert',
+  maitre: 'Maître'
+};
 
 export function stars(avg: number | null | undefined): string {
   if (avg === null || avg === undefined || isNaN(avg)) {

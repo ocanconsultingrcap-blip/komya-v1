@@ -95,7 +95,7 @@ export default function Admin({ isAdmin }: { isAdmin: boolean }) {
               <button className="secondary" onClick={() => void rpc('komya_suspend_user', { target: m.id, suspend: !m.suspended_at, reason: null }, m.suspended_at ? 'Compte réactivé.' : 'Compte suspendu.', () => void findMembers())}>{m.suspended_at ? 'Réactiver' : 'Suspendre'}</button>
               {m.is_provider && (
                 <select aria-label="Niveau de contrôle" value={m.control_level} onChange={e => void rpc('komya_set_control_level', { target: m.id, lvl: Number(e.target.value), note: 'Mise à jour par l’administration' }, 'Niveau de contrôle mis à jour.', () => void findMembers())}>
-                  {CONTROL.map((l, i) => <option key={l} value={i}>{l}</option>)}
+                  {Object.entries(CONTROL).map(([i, l]) => <option key={i} value={i}>{l}</option>)}
                 </select>
               )}
               {isAdmin && <>
