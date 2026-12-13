@@ -1638,149 +1638,6 @@ export default function Feed({ userId, staff = false, onGo }: { userId: string; 
 }
 ```
 
-===== FICHIER : src/App.tsx =====
-```
-import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import { callFn } from './lib/functions';
-import { logoFull } from './logos';
-import AuthScreen from './components/AuthScreen';
-import Feed from './components/Feed';
-import Reseau from './components/Reseau';
-import Challenges from './components/Challenges';
-import Resources from './components/Resources';
-import Messages from './components/Messages';
-import Notifications from './components/Notifications';
-import Admin from './components/Admin';
-import ProfileForm from './components/ProfileForm';
-import PostComposer from './components/PostComposer';
-import Legal from './components/Legal';
-import Share from './components/Share';
-import InstallPrompt from './components/InstallPrompt';
-import Onboarding from './components/Onboarding';
-
-type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
-const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [roles, setRoles] = useState<string[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
-  const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited, setResourcesVisited] = useState(false);
-  const uid = session?.user.id;
-
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const refreshUnread = useCallback(async () => {
-    if (!uid) return;
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
-    setUnread(count ?? 0);
-  }, [uid]);
-
-  useEffect(() => {
-    if (!uid) { setRoles([]); setUnread(0); return; }
-    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
-    void refreshUnread();
-    const ch = supabase.channel(`notif-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
-      .subscribe();
-    void supabase.rpc('komya_mark_delivered');
-    const inbox = supabase.channel(`inbox-${uid}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => { if ((payload.new as { sender_id?: string }).sender_id !== uid) void supabase.rpc('komya_mark_delivered'); })
-      .subscribe();
-    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
-  }, [uid, refreshUnread]);
-
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
-
-  useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
-
-  async function deleteAccount() {
-    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
-    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
-    const m = await callFn('delete-account', {});
-    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
-    await supabase.auth.signOut();
-  }
-
-  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
-  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
-
-  const staff = roles.length > 0;
-  return (
-    <>
-      <header>
-        <img src={logoFull} alt="KOMYA" className="logo" />
-        <nav>
-          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')}>💬</button>
-          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
-          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
-          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
-        </nav>
-      </header>
-      <main className="main">
-        <InstallPrompt />
-        {tab === 'home' && (
-          <>
-            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} onGo={(t) => setTab(t)} />
-          </>
-        )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
-        {tab === 'publier' && (
-          <>
-            <h2>Publier</h2>
-            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
-            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
-          </>
-        )}
-        {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
-        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
-        {tab === 'legal' && <Legal />}
-        {tab === 'profile' && (
-          <>
-            <ProfileForm userId={uid} />
-            <div className="card">
-              <b>🏪 Espace prestataire</b>
-              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
-              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
-            </div>
-            <Share userId={uid} />
-            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
-            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
-            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
-          </>
-        )}
-      </main>
-      <div className="tabbar">
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-```
-
 ===== FICHIER : supabase/migrations/0011_komya_challenges_expiry.sql =====
 ```
 -- 0011 : clôturer automatiquement les défis à durée limitée expirés
@@ -1791,244 +1648,6 @@ where status = 'published'
   and ends_at < now();
 
 -- Les défis sans date de fin restent ouverts.
-```
-
-===== FICHIER : src/components/Resources.tsx =====
-```
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { RES_CATS } from '../lib/format';
-
-// Schéma réel : resources(id, title, summary, body, file_path, category, published, created_by, created_at)
-type Resource = {
-  id: string; title: string; summary: string | null; body: string | null; category: string | null;
-  file_path: string | null; published: boolean; created_by: string | null; created_at: string;
-  profiles: { display_name: string } | null;
-};
-
-export default function Resources({ userId, initialResource, onClearInitial }: {
-  userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void;
-}) {
-  const [items, setItems] = useState<Resource[]>([]);
-  const [favs, setFavs] = useState<string[]>([]);
-  const [staff, setStaff] = useState(false);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [cat, setCat] = useState('Toutes');
-  const [open, setOpen] = useState<string | null>(initialResource);
-  const [form, setForm] = useState({ title: '', summary: '', body: '', category: RES_CATS[0] });
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    setError('');
-    const [r, f, ro] = await Promise.all([
-      supabase.from('resources').select('id,title,summary,body,category,file_path,published,created_by,created_at,profiles!resources_created_by_fkey(display_name)')
-        .order('created_at', { ascending: false }).limit(100),
-      supabase.from('resource_favorites').select('resource_id').eq('user_id', userId),
-      supabase.from('user_roles').select('role').eq('user_id', userId),
-    ]);
-    if (r.error ?? f.error ?? ro.error) { setError(frError(r.error ?? f.error ?? ro.error)); return; }
-    setItems((r.data ?? []) as unknown as Resource[]);
-    setFavs((f.data ?? []).map(x => x.resource_id as string));
-    setStaff((ro.data ?? []).length > 0);
-  }, [userId]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function toggleFav(id: string) {
-    if (favs.includes(id)) {
-      const { error: err } = await supabase.from('resource_favorites').delete().eq('resource_id', id).eq('user_id', userId);
-      if (!err) setFavs(favs.filter(f => f !== id));
-    } else {
-      const { error: err } = await supabase.from('resource_favorites').insert({ resource_id: id, user_id: userId });
-      if (err && (err as { code?: string }).code !== '23505') setError(frError(err));
-      else setFavs([...favs, id]);
-    }
-  }
-
-  async function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!form.title.trim() || busy) return;
-    setBusy(true); setError('');
-    const { error: err } = await supabase.from('resources').insert({
-      title: form.title.trim(), summary: form.summary.trim() || null, body: form.body.trim() || null,
-      category: form.category, published: true, created_by: userId,
-    });
-    if (err) setError(frError(err));
-    else { setForm({ title: '', summary: '', body: '', category: RES_CATS[0] }); setShowForm(false); setInfo('Ressource publiée !'); void load(); setTimeout(() => setInfo(''), 3000); }
-    setBusy(false);
-  }
-
-  async function shareExternal(r: Resource) {
-    const url = `${window.location.origin}/?resource=${r.id}`;
-    if (navigator.share) { try { await navigator.share({ title: r.title, text: r.summary ?? 'Ressource KOMYA', url }); } catch { /* annulé */ } }
-    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
-  }
-
-  async function shareInternal(r: Resource) {
-    const { error: err } = await supabase.from('posts').insert({
-      body: `📚 Ressource à découvrir : ${r.title}\n\n${r.summary ?? ''}\n\n👉 Ouvre l'onglet Ressources pour la consulter.`,
-      author_id: userId, category: 'Conseils et pratiques',
-    });
-    if (err) setError(frError(err)); else { setInfo('Partagée sur le fil d\'accueil !'); setTimeout(() => setInfo(''), 3000); }
-  }
-
-  const shown = cat === 'Toutes' ? items : items.filter(i => i.category === cat);
-  const favItems = items.filter(i => favs.includes(i.id));
-  const detail = open ? items.find(i => i.id === open) : null;
-
-  if (detail) {
-    return (
-      <>
-        <button className="secondary" onClick={() => { setOpen(null); if (onClearInitial) onClearInitial(); }}>← Retour aux ressources</button>
-        <article className="card">
-          <small className="cat">{detail.category ?? 'Ressource'}</small>
-          <h3 style={{ margin: '6px 0' }}>{detail.title}</h3>
-          {detail.summary && <p><b>{detail.summary}</b></p>}
-          {detail.body && <div style={{ whiteSpace: 'pre-wrap' }}>{detail.body}</div>}
-          <p><small>Par {detail.profiles?.display_name ?? 'KOMYA'} · {new Date(detail.created_at).toLocaleDateString('fr-FR')}</small></p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="secondary" onClick={() => void toggleFav(detail.id)}>{favs.includes(detail.id) ? '❤️ Enregistrée' : '🤍 Enregistrer'}</button>
-            <button className="secondary" onClick={() => void shareExternal(detail)}>🔗 Partager</button>
-          </div>
-        </article>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <h2>Ressources</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      {info && <p role="status">{info}</p>}
-      {staff && <button className={showForm ? 'secondary' : ''} onClick={() => setShowForm(!showForm)}>{showForm ? 'Fermer' : '+ Publier une ressource'}</button>}
-      {showForm && (
-        <form className="card" onSubmit={e => void publish(e)}>
-          <b>Nouvelle ressource</b>
-          <input aria-label="Titre" placeholder="Titre" required minLength={3} maxLength={120} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
-          <input aria-label="Résumé" placeholder="Résumé court" maxLength={200} value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} />
-          <textarea aria-label="Contenu" placeholder="Contenu de la ressource…" rows={6} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
-          <select aria-label="Catégorie" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
-          <button disabled={busy}>{busy ? 'Publication…' : 'Publier'}</button>
-        </form>
-      )}
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '6px 0' }}>
-        {['Toutes', ...RES_CATS].map(c => (
-          <button key={c} className={cat === c ? '' : 'secondary'} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c)}>{c}</button>
-        ))}
-      </div>
-      {favItems.length > 0 && <h3>❤️ Mes ressources enregistrées</h3>}
-      {favItems.map(r => <ResourceCard key={r.id} r={r} favs={favs} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onPost={() => void shareInternal(r)} />)}
-      <h3>Catalogue</h3>
-      {shown.length === 0 && <p>Aucune ressource dans cette catégorie pour le moment.</p>}
-      {shown.filter(r => !favs.includes(r.id)).map(r => <ResourceCard key={r.id} r={r} favs={favs} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onPost={() => void shareInternal(r)} />)}
-    </>
-  );
-}
-
-function ResourceCard({ r, favs, onFav, onOpen, onShare, onPost }: {
-  r: Resource; userId: string; favs: string[]; onFav: () => void; onOpen: () => void; onShare: () => void; onPost: () => void;
-}) {
-  const fav = favs.includes(r.id);
-  return (
-    <article className="card">
-      <small className="cat">{r.category ?? 'Ressource'}</small>
-      <b style={{ display: 'block', margin: '4px 0' }}>{r.title}</b>
-      {r.summary && <p>{r.summary}</p>}
-      <p><small>Par {r.profiles?.display_name ?? 'KOMYA'} · {new Date(r.created_at).toLocaleDateString('fr-FR')}</small></p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="secondary" onClick={onOpen}>📖 Lire</button>
-        <button className="secondary" onClick={onFav}>{fav ? '❤️' : '🤍'}</button>
-        <button className="secondary" onClick={onShare}>🔗</button>
-        <button className="secondary" onClick={onPost}>📢</button>
-      </div>
-    </article>
-  );
-}
-```
-
-===== FICHIER : src/components/ProfileView.tsx =====
-```
-import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
-import { frError } from '../lib/errors';
-import { BADGES, CONTROL, INTRO_CTXS, stars } from '../lib/format';
-import ReportButton from './ReportButton';
-import Avatar from './Avatar';
-
-type Prof = { id: string; avatar_url: string | null; display_name: string; country: string | null; city: string | null; sector: string | null; business_name: string | null; member_type: string; bio: string | null; is_provider: boolean; expertise: string | null; experience_text: string | null; references_text: string | null; control_level: number; control_note: string | null };
-type Stats = { score: number; level: string; next_level_at: number | null; streak: number; badges: string[]; trust: string[] };
-type Summary = { resources: number; avg_rating: number | null; review_count: number };
-type Res = { id: string; title: string; kind: string };
-
-export default function ProfileView({ targetId, userId, onBack, onOpenResource }: { targetId: string; userId: string; onBack: () => void; onOpenResource?: (id: string) => void }) {
-  const [p, setP] = useState<Prof | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [sum, setSum] = useState<Summary | null>(null);
-  const [res, setRes] = useState<Res[]>([]);
-  const [nets, setNets] = useState<string[]>([]);
-  const [ctx, setCtx] = useState(INTRO_CTXS[0]);
-  const [msg, setMsg] = useState('');
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    void (async () => {
-      const [a, b, c, d, e] = await Promise.all([
-        supabase.from('profiles').select('id,avatar_url,display_name,country,city,sector,business_name,member_type,bio,is_provider,expertise,experience_text,references_text,control_level,control_note').eq('id', targetId).single(),
-        supabase.rpc('komya_member_stats', { uid: targetId }),
-        supabase.rpc('komya_provider_summary', { pid: targetId }),
-        supabase.from('resources').select('id,title,kind').eq('created_by', targetId).eq('published', true).is('suspended_at', null).limit(20),
-        supabase.from('network_members').select('networks(name)').eq('user_id', targetId).eq('status', 'active').limit(20),
-      ]);
-      if (a.error) { setError(frError(a.error)); return; }
-      setP(a.data as Prof); setStats((b.data ?? null) as Stats | null); setSum((c.data ?? null) as Summary | null);
-      setRes((d.data ?? []) as Res[]);
-      setNets((e.data ?? []).map(x => (x.networks as unknown as { name: string } | null)?.name).filter((n): n is string => !!n));
-    })();
-  }, [targetId]);
-
-  async function write() {
-    setError(''); setMsg('');
-    const { error: err } = await supabase.rpc('komya_start_conversation', { other: targetId, ctx });
-    if (err) setError(frError(err)); else setMsg('Conversation ouverte : retrouve-la dans l’onglet Message.');
-  }
-
-  if (error && !p) return <><button className="secondary" onClick={onBack}>← Retour</button><p className="error" role="alert">{error}</p></>;
-  if (!p) return <p>Chargement…</p>;
-  return (
-    <>
-      <button className="secondary" onClick={onBack}>← Retour</button>
-      <div className="card">
-        <p style={{ display: 'flex', alignItems: 'center', gap: 12, margin: 0 }}><Avatar name={p.display_name} url={p.avatar_url} size={64} /><span style={{ fontSize: 22, fontWeight: 800 }}>{p.display_name}</span></p>
-        <p><small>{[p.business_name, p.sector, [p.city, p.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</small></p>
-        {p.bio && <p>{p.bio}</p>}
-        {stats && <p><b>{stats.level}</b> <small>{stats.score} points{stats.next_level_at ? `, prochain niveau à ${stats.next_level_at}` : ''}{stats.streak ? `, série de ${stats.streak} jour(s)` : ''}</small></p>}
-        {stats && [...stats.badges, ...stats.trust].length > 0 && <p>{[...stats.badges, ...stats.trust].map(k => <small key={k} className="cat">{k}</small>)}</p>}
-        {nets.length > 0 && <p><small>Réseaux : {nets.join(', ')}</small></p>}
-      </div>
-      {p.is_provider && (
-        <div className="card">
-          <b>Prestataire</b>
-          <p><small>Niveau de contrôle : {CONTROL[p.control_level] ?? CONTROL[0]}. Ce niveau est distinct des avis des clients.</small></p>
-          {p.expertise && <p>Expertise : {p.expertise}</p>}
-          {p.experience_text && <p>Expérience déclarée : {p.experience_text}</p>}
-          {p.references_text && <p>Références : {p.references_text}</p>}
-          {sum && <p><small>{sum.resources} ressource(s) · {stars(sum.avg_rating)}{sum.review_count ? ` (${sum.review_count} avis)` : ''}</small></p>}
-          {res.map(r => <p key={r.id}>{onOpenResource ? <button className="secondary" onClick={() => onOpenResource(r.id)}>{r.title}</button> : r.title} <small>Gratuit</small></p>)}
-        </div>
-      )}
-      {targetId !== userId && (
-        <div className="card">
-          <select aria-label="Motif du message" value={ctx} onChange={e => setCtx(e.target.value)}>{INTRO_CTXS.map(c => <option key={c}>{c}</option>)}</select>
-          <div className="row"><button onClick={() => void write()}>Écrire</button><ReportButton userId={userId} targetType="profile" targetId={targetId} /></div>
-          {msg && <p role="status">{msg}</p>}{error && <p className="error" role="alert">{error}</p>}
-        </div>
-      )}
-    </>
-  );
-}
 ```
 
 ===== FICHIER : src/components/ProviderSpace.tsx =====
@@ -2217,13 +1836,394 @@ export default function ProviderSpace({ userId }: { userId: string }) {
 }
 ```
 
+===== FICHIER : src/App.tsx =====
+```
+import { useCallback, useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from './lib/supabase';
+import { callFn } from './lib/functions';
+import { logoFull } from './logos';
+import AuthScreen from './components/AuthScreen';
+import Feed from './components/Feed';
+import Reseau from './components/Reseau';
+import Challenges from './components/Challenges';
+import Resources from './components/Resources';
+import Messages from './components/Messages';
+import Notifications from './components/Notifications';
+import Admin from './components/Admin';
+import ProfileForm from './components/ProfileForm';
+import PostComposer from './components/PostComposer';
+import Legal from './components/Legal';
+import Share from './components/Share';
+import InstallPrompt from './components/InstallPrompt';
+import Onboarding from './components/Onboarding';
+
+type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
+const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [tab, setTab] = useState<Tab>('home');
+  const [roles, setRoles] = useState<string[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [resourceId, setResourceId] = useState<string | null>(null);
+  const [startOn, setStartOn] = useState<'provider' | null>(null);
+  const [resourcesVisited, setResourcesVisited] = useState(false);
+  const uid = session?.user.id;
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const refreshUnread = useCallback(async () => {
+    if (!uid) return;
+    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('read_at', null);
+    setUnread(count ?? 0);
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) { setRoles([]); setUnread(0); return; }
+    void supabase.from('user_roles').select('role').eq('user_id', uid).then(({ data }) => setRoles((data ?? []).map(r => r.role as string)));
+    void refreshUnread();
+    const ch = supabase.channel(`notif-${uid}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => void refreshUnread())
+      .subscribe();
+    void supabase.rpc('komya_mark_delivered');
+    const inbox = supabase.channel(`inbox-${uid}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => { if ((payload.new as { sender_id?: string }).sender_id !== uid) void supabase.rpc('komya_mark_delivered'); })
+      .subscribe();
+    return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
+  }, [uid, refreshUnread]);
+
+  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
+  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+
+  useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
+
+  async function deleteAccount() {
+    if (!window.confirm('Supprimer définitivement ton compte KOMYA ? Tes publications, commentaires et participations seront perdus. Cette action est irréversible.')) return;
+    if (!window.confirm('Dernière confirmation : tu ne pourras plus te connecter avec cet e-mail. Supprimer ?')) return;
+    const m = await callFn('delete-account', {});
+    if (m) { window.alert('Suppression impossible pour le moment : ' + m); return; }
+    await supabase.auth.signOut();
+  }
+
+  if (!ready) return <main className="auth"><p>Chargement…</p></main>;
+  if (!session || recovery || !uid) return <AuthScreen recovery={recovery} onDone={() => setRecovery(false)} />;
+
+  const staff = roles.length > 0;
+  return (
+    <>
+      <header>
+        <img src={logoFull} alt="KOMYA" className="logo" />
+        <nav>
+          <button className="secondary" aria-label="Messages" onClick={() => setTab('messages')}>💬</button>
+          <button className="secondary" aria-label="Notifications" onClick={() => setTab('notifications')}>🔔{unread > 0 ? ` ${unread}` : ''}</button>
+          {staff && <button className="secondary" aria-label="Administration" onClick={() => setTab('admin')}>⚙️</button>}
+          <button className="secondary" aria-label="Profil" onClick={() => setTab('profile')}>👤</button>
+        </nav>
+      </header>
+      <main className="main">
+        <InstallPrompt />
+        {tab === 'home' && (
+          <>
+            <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
+            <Feed userId={uid} staff={staff} onGo={(t) => setTab(t)} />
+          </>
+        )}
+        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
+        {tab === 'publier' && (
+          <>
+            <h2>Publier</h2>
+            <PostComposer userId={uid} networkId={null} onPosted={() => { setTab('home'); }} />
+            <p><small>Ta publication apparaîtra sur l'accueil. Pour publier dans un réseau, ouvre d'abord ce réseau.</small></p>
+          </>
+        )}
+        {tab === 'challenges' && <Challenges userId={uid} />}
+        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
+        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
+        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
+        {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
+        {tab === 'legal' && <Legal />}
+        {tab === 'profile' && (
+          <>
+            <ProfileForm userId={uid} />
+            <div className="card">
+              <b>🏪 Espace prestataire</b>
+              <p><small>Publie tes formations, outils ou services, et suis les accès, les avis et les signalements.</small></p>
+              <button onClick={() => { setStartOn('provider'); setTab('resources'); }}>Ouvrir mon espace prestataire</button>
+            </div>
+            <Share userId={uid} />
+            <button className="secondary" onClick={() => setTab('legal')}>Confidentialité et conditions d'utilisation</button>
+            <button className="secondary" onClick={() => void supabase.auth.signOut()}>Se déconnecter</button>
+            <button className="secondary" onClick={() => void deleteAccount()}>Supprimer mon compte</button>
+          </>
+        )}
+      </main>
+      <div className="tabbar">
+        {TABS.map(([k, icon, label]) => (
+          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
+            <span style={{ fontSize: 20, display: 'block' }}>{icon}</span>{label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+```
+
+===== FICHIER : src/components/Resources.tsx =====
+```
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { RES_CATS } from '../lib/format';
+
+// Schéma réel : resources(id, title, summary, body, file_path, category, published, created_by, created_at)
+type Resource = {
+  id: string; title: string; summary: string | null; body: string | null; category: string | null;
+  file_path: string | null; published: boolean; created_by: string | null; created_at: string;
+  profiles: { display_name: string } | null;
+};
+
+export default function Resources({ userId, initialResource, onClearInitial }: {
+  userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void;
+}) {
+  const [items, setItems] = useState<Resource[]>([]);
+  const [favs, setFavs] = useState<string[]>([]);
+  const [staff, setStaff] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [cat, setCat] = useState('Toutes');
+  const [open, setOpen] = useState<string | null>(initialResource);
+  const [form, setForm] = useState({ title: '', summary: '', body: '', category: RES_CATS[0] });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setError('');
+    const [r, f, ro] = await Promise.all([
+      supabase.from('resources').select('id,title,summary,body,category,file_path,published,created_by,created_at,profiles!resources_created_by_fkey(display_name)')
+        .order('created_at', { ascending: false }).limit(100),
+      supabase.from('resource_favorites').select('resource_id').eq('user_id', userId),
+      supabase.from('user_roles').select('role').eq('user_id', userId),
+    ]);
+    if (r.error ?? f.error ?? ro.error) { setError(frError(r.error ?? f.error ?? ro.error)); return; }
+    setItems((r.data ?? []) as unknown as Resource[]);
+    setFavs((f.data ?? []).map(x => x.resource_id as string));
+    setStaff((ro.data ?? []).length > 0);
+  }, [userId]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function toggleFav(id: string) {
+    if (favs.includes(id)) {
+      const { error: err } = await supabase.from('resource_favorites').delete().eq('resource_id', id).eq('user_id', userId);
+      if (!err) setFavs(favs.filter(f => f !== id));
+    } else {
+      const { error: err } = await supabase.from('resource_favorites').insert({ resource_id: id, user_id: userId });
+      if (err && (err as { code?: string }).code !== '23505') setError(frError(err));
+      else setFavs([...favs, id]);
+    }
+  }
+
+  async function publish(e: FormEvent) {
+    e.preventDefault();
+    if (!form.title.trim() || busy) return;
+    setBusy(true); setError('');
+    const { error: err } = await supabase.from('resources').insert({
+      title: form.title.trim(), summary: form.summary.trim() || null, body: form.body.trim() || null,
+      category: form.category, published: true, created_by: userId,
+    });
+    if (err) setError(frError(err));
+    else { setForm({ title: '', summary: '', body: '', category: RES_CATS[0] }); setShowForm(false); setInfo('Ressource publiée !'); void load(); setTimeout(() => setInfo(''), 3000); }
+    setBusy(false);
+  }
+
+  async function shareExternal(r: Resource) {
+    const url = `${window.location.origin}/?resource=${r.id}`;
+    if (navigator.share) { try { await navigator.share({ title: r.title, text: r.summary ?? 'Ressource KOMYA', url }); } catch { /* annulé */ } }
+    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
+  }
+
+  async function shareInternal(r: Resource) {
+    const { error: err } = await supabase.from('posts').insert({
+      body: `📚 Ressource à découvrir : ${r.title}\n\n${r.summary ?? ''}\n\n👉 Ouvre l'onglet Ressources pour la consulter.`,
+      author_id: userId, category: 'Conseils et pratiques',
+    });
+    if (err) setError(frError(err)); else { setInfo('Partagée sur le fil d\'accueil !'); setTimeout(() => setInfo(''), 3000); }
+  }
+
+  const shown = cat === 'Toutes' ? items : items.filter(i => i.category === cat);
+  const favItems = items.filter(i => favs.includes(i.id));
+  const detail = open ? items.find(i => i.id === open) : null;
+
+  if (detail) {
+    return (
+      <>
+        <button className="secondary" onClick={() => { setOpen(null); if (onClearInitial) onClearInitial(); }}>← Retour aux ressources</button>
+        <article className="card">
+          <small className="cat">{detail.category ?? 'Ressource'}</small>
+          <h3 style={{ margin: '6px 0' }}>{detail.title}</h3>
+          {detail.summary && <p><b>{detail.summary}</b></p>}
+          {detail.body && <div style={{ whiteSpace: 'pre-wrap' }}>{detail.body}</div>}
+          <p><small>Par {detail.profiles?.display_name ?? 'KOMYA'} · {new Date(detail.created_at).toLocaleDateString('fr-FR')}</small></p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="secondary" onClick={() => void toggleFav(detail.id)}>{favs.includes(detail.id) ? '❤️ Enregistrée' : '🤍 Enregistrer'}</button>
+            <button className="secondary" onClick={() => void shareExternal(detail)}>🔗 Partager</button>
+          </div>
+        </article>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h2>Ressources</h2>
+      {error && <p className="error" role="alert">{error}</p>}
+      {info && <p role="status">{info}</p>}
+      {staff && <button className={showForm ? 'secondary' : ''} onClick={() => setShowForm(!showForm)}>{showForm ? 'Fermer' : '+ Publier une ressource'}</button>}
+      {showForm && (
+        <form className="card" onSubmit={e => void publish(e)}>
+          <b>Nouvelle ressource</b>
+          <input aria-label="Titre" placeholder="Titre" required minLength={3} maxLength={120} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
+          <input aria-label="Résumé" placeholder="Résumé court" maxLength={200} value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} />
+          <textarea aria-label="Contenu" placeholder="Contenu de la ressource…" rows={6} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
+          <select aria-label="Catégorie" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
+          <button disabled={busy}>{busy ? 'Publication…' : 'Publier'}</button>
+        </form>
+      )}
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '6px 0' }}>
+        {['Toutes', ...RES_CATS].map(c => (
+          <button key={c} className={cat === c ? '' : 'secondary'} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c)}>{c}</button>
+        ))}
+      </div>
+      {favItems.length > 0 && <h3>❤️ Mes ressources enregistrées</h3>}
+      {favItems.map(r => <ResourceCard key={r.id} r={r} favs={favs} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onPost={() => void shareInternal(r)} />)}
+      <h3>Catalogue</h3>
+      {shown.length === 0 && <p>Aucune ressource dans cette catégorie pour le moment.</p>}
+      {shown.filter(r => !favs.includes(r.id)).map(r => <ResourceCard key={r.id} r={r} favs={favs} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onPost={() => void shareInternal(r)} />)}
+    </>
+  );
+}
+
+function ResourceCard({ r, favs, onFav, onOpen, onShare, onPost }: {
+  r: Resource; favs: string[]; onFav: () => void; onOpen: () => void; onShare: () => void; onPost: () => void;
+}) {
+  const fav = favs.includes(r.id);
+  return (
+    <article className="card">
+      <small className="cat">{r.category ?? 'Ressource'}</small>
+      <b style={{ display: 'block', margin: '4px 0' }}>{r.title}</b>
+      {r.summary && <p>{r.summary}</p>}
+      <p><small>Par {r.profiles?.display_name ?? 'KOMYA'} · {new Date(r.created_at).toLocaleDateString('fr-FR')}</small></p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="secondary" onClick={onOpen}>📖 Lire</button>
+        <button className="secondary" onClick={onFav}>{fav ? '❤️' : '🤍'}</button>
+        <button className="secondary" onClick={onShare}>🔗</button>
+        <button className="secondary" onClick={onPost}>📢</button>
+      </div>
+    </article>
+  );
+}
+```
+
+===== FICHIER : src/components/ProfileView.tsx =====
+```
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { CONTROL, INTRO_CTXS, stars } from '../lib/format';
+import ReportButton from './ReportButton';
+import Avatar from './Avatar';
+
+type Prof = { id: string; avatar_url: string | null; display_name: string; country: string | null; city: string | null; sector: string | null; business_name: string | null; member_type: string; bio: string | null; is_provider: boolean; expertise: string | null; experience_text: string | null; references_text: string | null; control_level: number; control_note: string | null };
+type Stats = { score: number; level: string; next_level_at: number | null; streak: number; badges: string[]; trust: string[] };
+type Summary = { resources: number; avg_rating: number | null; review_count: number };
+type Res = { id: string; title: string; kind: string };
+
+export default function ProfileView({ targetId, userId, onBack, onOpenResource }: { targetId: string; userId: string; onBack: () => void; onOpenResource?: (id: string) => void }) {
+  const [p, setP] = useState<Prof | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [sum, setSum] = useState<Summary | null>(null);
+  const [res, setRes] = useState<Res[]>([]);
+  const [nets, setNets] = useState<string[]>([]);
+  const [ctx, setCtx] = useState(INTRO_CTXS[0]);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    void (async () => {
+      const [a, b, c, d, e] = await Promise.all([
+        supabase.from('profiles').select('id,avatar_url,display_name,country,city,sector,business_name,member_type,bio,is_provider,expertise,experience_text,references_text,control_level,control_note').eq('id', targetId).single(),
+        supabase.rpc('komya_member_stats', { uid: targetId }),
+        supabase.rpc('komya_provider_summary', { pid: targetId }),
+        supabase.from('resources').select('id,title,kind').eq('created_by', targetId).eq('published', true).is('suspended_at', null).limit(20),
+        supabase.from('network_members').select('networks(name)').eq('user_id', targetId).eq('status', 'active').limit(20),
+      ]);
+      if (a.error) { setError(frError(a.error)); return; }
+      setP(a.data as Prof); setStats((b.data ?? null) as Stats | null); setSum((c.data ?? null) as Summary | null);
+      setRes((d.data ?? []) as Res[]);
+      setNets((e.data ?? []).map(x => (x.networks as unknown as { name: string } | null)?.name).filter((n): n is string => !!n));
+    })();
+  }, [targetId]);
+
+  async function write() {
+    setError(''); setMsg('');
+    const { error: err } = await supabase.rpc('komya_start_conversation', { other: targetId, ctx });
+    if (err) setError(frError(err)); else setMsg('Conversation ouverte : retrouve-la dans l’onglet Message.');
+  }
+
+  if (error && !p) return <><button className="secondary" onClick={onBack}>← Retour</button><p className="error" role="alert">{error}</p></>;
+  if (!p) return <p>Chargement…</p>;
+  return (
+    <>
+      <button className="secondary" onClick={onBack}>← Retour</button>
+      <div className="card">
+        <p style={{ display: 'flex', alignItems: 'center', gap: 12, margin: 0 }}><Avatar name={p.display_name} url={p.avatar_url} size={64} /><span style={{ fontSize: 22, fontWeight: 800 }}>{p.display_name}</span></p>
+        <p><small>{[p.business_name, p.sector, [p.city, p.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</small></p>
+        {p.bio && <p>{p.bio}</p>}
+        {stats && <p><b>{stats.level}</b> <small>{stats.score} points{stats.next_level_at ? `, prochain niveau à ${stats.next_level_at}` : ''}{stats.streak ? `, série de ${stats.streak} jour(s)` : ''}</small></p>}
+        {stats && [...stats.badges, ...stats.trust].length > 0 && <p>{[...stats.badges, ...stats.trust].map(k => <small key={k} className="cat">{k}</small>)}</p>}
+        {nets.length > 0 && <p><small>Réseaux : {nets.join(', ')}</small></p>}
+      </div>
+      {p.is_provider && (
+        <div className="card">
+          <b>Prestataire</b>
+          <p><small>Niveau de contrôle : {CONTROL[p.control_level] ?? CONTROL[0]}. Ce niveau est distinct des avis des clients.</small></p>
+          {p.expertise && <p>Expertise : {p.expertise}</p>}
+          {p.experience_text && <p>Expérience déclarée : {p.experience_text}</p>}
+          {p.references_text && <p>Références : {p.references_text}</p>}
+          {sum && <p><small>{sum.resources} ressource(s) · {stars(sum.avg_rating)}{sum.review_count ? ` (${sum.review_count} avis)` : ''}</small></p>}
+          {res.map(r => <p key={r.id}>{onOpenResource ? <button className="secondary" onClick={() => onOpenResource(r.id)}>{r.title}</button> : r.title} <small>Gratuit</small></p>)}
+        </div>
+      )}
+      {targetId !== userId && (
+        <div className="card">
+          <select aria-label="Motif du message" value={ctx} onChange={e => setCtx(e.target.value)}>{INTRO_CTXS.map(c => <option key={c}>{c}</option>)}</select>
+          <div className="row"><button onClick={() => void write()}>Écrire</button><ReportButton userId={userId} targetType="profile" targetId={targetId} /></div>
+          {msg && <p role="status">{msg}</p>}{error && <p className="error" role="alert">{error}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+```
+
 ===== FICHIER : src/components/ResourceDetail.tsx =====
 ```
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
-import { CONTROL, DELIVERY, KINDS, stars } from '../lib/format';
+import { CONTROL, stars } from '../lib/format';
 import ReportButton from './ReportButton';
 import Countdown from './Countdown';
 import { callFn } from '../lib/functions';
