@@ -1,5 +1,5 @@
-= FICHIER : src/components/Lives.tsx =====
-```tsx
+===== FICHIER : src/components/Lives.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -94,8 +94,9 @@ export default function Lives({ userId }: { userId: string }) {
   );
 }
 ```
-= FICHIER : src/components/Legal.tsx =====
-```tsx
+
+===== FICHIER : src/components/Legal.tsx =====
+```
 export default function Legal() {
   return (
     <>
@@ -126,8 +127,9 @@ export default function Legal() {
   );
 }
 ```
-= FICHIER : src/components/NetworkView.tsx =====
-```tsx
+
+===== FICHIER : src/components/NetworkView.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
@@ -237,8 +239,9 @@ export default function NetworkView({ network, userId, myRole, onBack }: { netwo
   );
 }
 ```
-= FICHIER : supabase/migrations/0007_komya_social_admin.sql =====
-```sql
+
+===== FICHIER : supabase/migrations/0007_komya_social_admin.sql =====
+```
 -- 0007 : épinglage des publications, suppression de réseau
 alter table public.posts add column if not exists pinned boolean not null default false;
 create index if not exists komya_posts_pinned_idx on public.posts(pinned desc, created_at desc) where deleted_at is null;
@@ -291,8 +294,9 @@ begin
   delete from public.networks where id = p_nid;
 end $$;
 ```
-= FICHIER : supabase/migrations/0008_komya_statuses.sql =====
-```sql
+
+===== FICHIER : supabase/migrations/0008_komya_statuses.sql =====
+```
 -- 0008 : statuts éphémères (24 h, 5 actifs maximum par membre) — table conservée, interface retirée en v1.3
 create table if not exists public.statuses(
   id uuid primary key default gen_random_uuid(),
@@ -318,8 +322,9 @@ create policy komya_statuses_delete on public.statuses for delete to authenticat
 
 create index if not exists komya_statuses_expires_idx on public.statuses(expires_at);
 ```
-= FICHIER : supabase/migrations/0009_komya_cleanup_resources.sql =====
-```sql
+
+===== FICHIER : supabase/migrations/0009_komya_cleanup_resources.sql =====
+```
 -- 0009 : nettoyage du catalogue — ne garder que Trakki et SikaBoss
 do $$ begin
   delete from public.resource_reviews where resource_id in (
@@ -333,8 +338,9 @@ do $$ begin
   delete from public.resources where lower(title) not like '%trakki%' and lower(title) not like '%sikaboss%';
 end $$;
 ```
-= FICHIER : supabase/migrations/0010_komya_lives.sql =====
-```sql
+
+===== FICHIER : supabase/migrations/0010_komya_lives.sql =====
+```
 -- 0010 : Directs KOMYA (salons en temps réel, sans vidéo — adapté aux connexions faibles)
 create table if not exists public.lives(
   id uuid primary key default gen_random_uuid(),
@@ -381,8 +387,9 @@ exception when duplicate_object then null;
   when undefined_object then null;
 end $$;
 ```
-= FICHIER : supabase/functions/delete-account/index.ts =====
-```ts
+
+===== FICHIER : supabase/functions/delete-account/index.ts =====
+```
 // Edge Function : supprime définitivement le compte de l'appelant (auth + données en cascade).
 // Déjà déployée par l'administrateur. Nom : delete-account
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -423,8 +430,9 @@ Deno.serve(async (req) => {
   }
 });
 ```
-= FICHIER : src/components/Onboarding.tsx =====
-```tsx
+
+===== FICHIER : src/components/Onboarding.tsx =====
+```
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -486,8 +494,9 @@ export default function Onboarding({ userId, resourcesVisited, go }: { userId: s
   );
 }
 ```
-= FICHIER : src/components/AuthScreen.tsx =====
-```tsx
+
+===== FICHIER : src/components/AuthScreen.tsx =====
+```
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { logoIcon } from '../logos';
@@ -571,8 +580,9 @@ export default function AuthScreen({ recovery, onDone }: { recovery: boolean; on
   );
 }
 ```
-= FICHIER : src/components/Notifications.tsx =====
-```tsx
+
+===== FICHIER : src/components/Notifications.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
@@ -622,8 +632,9 @@ export default function Notifications({ userId, onChange }: { userId: string; on
   );
 }
 ```
-= FICHIER : src/lib/image.ts =====
-```ts
+
+===== FICHIER : src/lib/image.ts =====
+```
 export const MAX_FILE = 1572864; // 1,5 Mo
 export const MAX_POST = 3000;
 export const MAX_FILES = 4;
@@ -679,7 +690,9 @@ export async function compressAvatar(file: File): Promise<File> {
 
 export const compressSquare = compressAvatar;
 ```
-= FICHIER : src/components/Messages.tsx =====
+
+===== FICHIER : src/components/Messages.tsx =====
+```
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -907,7 +920,10 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
     </>
   );
 }
-= FICHIER : index.html =====
+```
+
+===== FICHIER : index.html =====
+```
 <!doctype html>
 <html lang="fr">
   <head>
@@ -934,7 +950,10 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-= FICHIER : src/components/PublicInterview.tsx =====
+```
+
+===== FICHIER : src/components/PublicInterview.tsx =====
+```
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { logoFull } from '../logos';
@@ -997,7 +1016,10 @@ export default function PublicInterview({ id, onJoin }: { id: string; onJoin: ()
     </main>
   );
 }
-= FICHIER : src/theme.css =====
+```
+
+===== FICHIER : src/theme.css =====
+```
 @media (prefers-color-scheme: dark) {
   :root {
     filter: invert(1) hue-rotate(180deg);
@@ -1007,7 +1029,10 @@ export default function PublicInterview({ id, onJoin }: { id: string; onJoin: ()
     filter: invert(1) hue-rotate(180deg);
   }
 }
-= FICHIER : src/lib/format.ts =====
+```
+
+===== FICHIER : src/lib/format.ts =====
+```
 export const POST_CATS = [
   'Questions et entraide',
   'Expériences entrepreneuriales',
@@ -1047,7 +1072,10 @@ export function stars(avg: number | null | undefined): string {
   const half = avg % 1 >= 0.5 ? 1 : 0;
   return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
 }
-= FICHIER : src/components/Attachments.tsx =====
+```
+
+===== FICHIER : src/components/Attachments.tsx =====
+```
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -1110,7 +1138,10 @@ export default function Attachments({ postId }: { postId: string }) {
     </div>
   );
 }
-= FICHIER : src/components/PostCard.tsx =====
+```
+
+===== FICHIER : src/components/PostCard.tsx =====
+```
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -1340,8 +1371,10 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
     </article>
   );
 }
-= FICHIER : src/main.tsx =====
-```tsx
+```
+
+===== FICHIER : src/main.tsx =====
+```
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -1367,8 +1400,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined); });
 }
 ```
-= FICHIER : src/components/InstallPrompt.tsx =====
-```tsx
+
+===== FICHIER : src/components/InstallPrompt.tsx =====
+```
 import { useEffect, useState } from 'react';
 
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -1417,8 +1451,9 @@ export default function InstallPrompt() {
   );
 }
 ```
-= FICHIER : src/components/Resources.tsx =====
-```tsx
+
+===== FICHIER : src/components/Resources.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -1572,8 +1607,9 @@ function ResourceCard({ r, userId, favs, onFav, onOpen, onShare, onPost }: {
   );
 }
 ```
-= FICHIER : src/components/Challenges.tsx =====
-```tsx
+
+===== FICHIER : src/components/Challenges.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
@@ -1699,8 +1735,9 @@ export default function Challenges({ userId }: { userId: string }) {
   );
 }
 ```
-= FICHIER : src/components/Feed.tsx =====
-```tsx
+
+===== FICHIER : src/components/Feed.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
@@ -1756,8 +1793,9 @@ export default function Feed({ userId, staff = false, onGo }: { userId: string; 
   );
 }
 ```
-= FICHIER : src/App.tsx =====
-```tsx
+
+===== FICHIER : src/App.tsx =====
+```
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
@@ -1898,8 +1936,9 @@ export default function App() {
   );
 }
 ```
-= FICHIER : supabase/migrations/0011_komya_challenges_expiry.sql =====
-```sql
+
+===== FICHIER : supabase/migrations/0011_komya_challenges_expiry.sql =====
+```
 -- 0011 : clôturer automatiquement les défis à durée limitée expirés
 update public.challenges
 set status = 'closed'
