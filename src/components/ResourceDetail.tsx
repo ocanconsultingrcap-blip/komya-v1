@@ -79,13 +79,13 @@ export default function ResourceDetail({ id, userId, onBack, onProvider }: { id:
       <button className="secondary" onClick={onBack}>← Retour</button>
       <div className="card">
         <h2>{r.title}</h2>
-        <p><small className="cat">{KINDS[r.kind] ?? r.kind}</small>{r.category && <small className="cat">{r.category}</small>}<small className="cat">Gratuit</small>{r.expires_at && <Countdown until={r.expires_at} />}</p>
+        <p><small className="cat">{KINDS[r.kind as keyof typeof KINDS] ?? r.kind}</small>{r.category && <small className="cat">{r.category}</small>}<small className="cat">Gratuit</small>{r.expires_at && <Countdown until={r.expires_at} />}</p>
         {r.summary && <p>{r.summary}</p>}
         <p><small>{stars(stat?.avg_rating)}{stat?.review_count ? ` (${stat.review_count} avis)` : ''} · {stat?.access_count ?? 0} accès</small></p>
-        <p><small>Livraison : {DELIVERY[r.delivery_mode] ?? r.delivery_mode}{r.duration ? ` · Durée : ${r.duration}` : ''}{r.sessions ? ` · Séances : ${r.sessions}` : ''}</small></p>
+        <p><small>Livraison : {DELIVERY[r.delivery_mode as keyof typeof DELIVERY] ?? r.delivery_mode}{r.duration ? ` · Durée : ${r.duration}` : ''}{r.sessions ? ` · Séances : ${r.sessions}` : ''}</small></p>
         {r.access_conditions && <p><small>Conditions d’accès : {r.access_conditions}</small></p>}
         {r.contact_mode && <p><small>Prise de contact : {r.contact_mode}</small></p>}
-        <p>{r.created_by ? <><button className="secondary" onClick={() => onProvider(r.created_by as string)}>{r.profiles?.display_name ?? 'Prestataire'}</button> <small>{CONTROL[r.profiles?.control_level ?? 0]}</small></> : <small>Proposé par l’équipe KOMYA</small>}</p>
+        <p>{r.created_by ? <><button className="secondary" onClick={() => onProvider(r.created_by as string)}>{r.profiles?.display_name ?? 'Prestataire'}</button> <small>{CONTROL[(r.profiles?.control_level ?? 0) as keyof typeof CONTROL]}</small></> : <small>Proposé par l’équipe KOMYA</small>}</p>
         {r.suspended_at && <p className="error">Cette ressource est suspendue.</p>}
         {!access && !r.suspended_at && <button onClick={() => void activate()}>Accéder gratuitement</button>}
         {!owner && <ReportButton userId={userId} targetType="resource" targetId={id} />}

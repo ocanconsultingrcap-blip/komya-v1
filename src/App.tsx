@@ -140,7 +140,7 @@ export default function App() {
           </>
         )}
         {tab === 'challenges' && <Challenges userId={uid} />}
-        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
+        {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} /></div>}
         {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
         {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
         {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
