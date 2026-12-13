@@ -37,3 +37,9 @@ export function stars(avg: number | null | undefined): string {
   const half = avg % 1 >= 0.5 ? 1 : 0;
   return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
 }
+
+/** Returns the label stored at a numeric-string index, or the key itself when it is not an index. */
+export function labelOf(list: readonly string[], key: string | null | undefined): string {
+  if (key == null) return '';
+  return /^\d+$/.test(key) ? list[Number(key)] ?? key : key;
+}

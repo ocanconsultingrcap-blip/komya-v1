@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
-import { DELIVERY, KINDS, RES_CATS, stars } from '../lib/format';
+import { DELIVERY, KINDS, RES_CATS, labelOf, stars } from '../lib/format';
 import { MAX_FILE, extOf, mimeOf, prettySize } from '../lib/image';
 import { callFn } from '../lib/functions';
 import Countdown from './Countdown';
@@ -165,7 +165,7 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       <h3>Mes ressources</h3>
       {mine.length === 0 && <p>Tu n’as pas encore publié de ressource.</p>}
       {mine.map(r => (
-        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">{KINDS[r.kind] ?? r.kind}</small>
+        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">{labelOf(KINDS, r.kind)}</small>
           <p><small>{r.suspended_at ? 'Suspendue par la modération' : r.expires_at && new Date(r.expires_at) < new Date() ? 'Expirée' : r.published ? 'Publiée' : 'Suspendue par toi'} · {stats[r.id]?.access_count ?? 0} accès · {stars(stats[r.id]?.avg_rating)}{stats[r.id]?.review_count ? ` (${stats[r.id].review_count} avis)` : ''}</small></p>
           {r.expires_at && <p><Countdown until={r.expires_at} /></p>}
           <div className="row">
