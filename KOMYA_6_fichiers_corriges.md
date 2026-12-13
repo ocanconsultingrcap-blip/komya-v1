@@ -5153,3 +5153,177 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
     </>
   );
 }
+===== FICHIER : src/components/Resources.tsx =====
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
+import { frError } from '../lib/errors';
+import { KINDS, RES_CATS } from '../lib/format';
+
+type Resource = { id: string; title: string; description: string; kind: string; category: string; price: number | null; rating_avg: number | null; rating_count: number; provider_id: string; profiles: { display_name: string } | null };
+
+export default function Resources({ userId, initialResource }: { userId: string; initialResource: string | null; startOn?: 'provider' | null; onClearInitial?: () => void }) {
+  const [items, setItems] = useState<Resource[]>([]);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  
+  const [title, setTitle] = useState('');
+  const [desc, setDesc] = useState('');
+  const [kind, setKind] = useState(KINDS[0]);
+  const [cat, setCat] = useState(RES_CATS[0]);
+  const [price, setPrice] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error: err } = await supabase.from('resources')
+      .select('id,title,description,kind,category,price,rating_avg,rating_count,provider_id,profiles(display_name)')
+      .order('created_at', { ascending: false });
+      
+    if (err) { 
+      console.error("Erreur Supabase Resources:", err);
+      setError(frError(err)); 
+    } else { 
+      setItems((data ?? []) as unknown as Resource[]); 
+    }
+  }, []);
+  
+  useEffect(() => { void load(); }, [load]);
+
+  async function publish(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim() || busy) return;
+    setBusy(true); setError(''); setInfo('');
+    
+    let filePath: string | null = null;
+    if (file) {
+      const ext = file.name.split('.').pop();
+      const path = `${userId}/${Date.now()}.${ext}`;
+      const up = await supabase.storage.from('resources').upload(path, file);
+      if (up.error) { setError(frError(up.error)); setBusy(false); return; }
+      filePath = path;
+    }
+
+    const { error: err } = await supabase.from('resources').insert({
+      title: title.trim(), description: desc.trim(), kind, category: cat, price: price ? parseFloat(price) : null, provider_id: userId, file_path: filePath
+    });
+    
+    if (err) setError(frError(err)); 
+    else { setTitle(''); setDesc(''); setPrice(''); setFile(null); void load(); setInfo('Ressource publiée !'); }
+    setBusy(false);
+  }
+
+  async function shareExternal(r: Resource) {
+    const url = `${window.location.origin}/?resource=${r.id}`;
+    const shareData = { title: r.title, text: r.description.substring(0, 100), url };
+    if (navigator.share) { try { await navigator.share(shareData); } catch {} } 
+    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
+  }
+
+  async function shareInternal(r: Resource) {
+    setBusy(true); setInfo('');
+    const body = `📚 Nouvelle ressource partagée : ${r.title}\n\n${r.description}\n\n👉 Retrouve-la dans l'onglet Ressources !`;
+    const { error: err } = await supabase.from('posts').insert({ body, author_id: userId, category: 'Opportunités et partenariats' });
+    if (err) setError(frError(err)); else setInfo('Ressource partagée sur l\'accueil !');
+    setBusy(false); setTimeout(() => setInfo(''), 3000);
+  }
+    if (initialResource) return null;
+
+  const mine = items.filter(i => i.provider_id === userId);
+  const others = items.filter(i => i.provider_id !== userId);
+
+  return (
+    <>
+      <h2>Ressources</h2>
+      {error && <p className="error" role="alert" style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 8 }}>{error}</p>}
+      {info && <p style={{ color: '#10b981', fontWeight: 'bold' }}>{info}</p>}
+      
+      <div className="card">
+        <b>Publier une ressource</b>
+        <form onSubmit={e => void publish(e)}>
+          <input placeholder="Titre de la ressource" value={title} onChange={e => setTitle(e.target.value)} required />
+          <textarea placeholder="Description..." value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
+          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
+            <select value={kind} onChange={e => setKind(e.target.value)}>{KINDS.map(k => <option key={k}>{k}</option>)}</select>
+            <select value={cat} onChange={e => setCat(e.target.value)}>{RES_CATS.map(c => <option key={c}>{c}</option>)}</select>
+          </div>
+          <input type="number" placeholder="Prix en FCFA (vide = gratuit)" value={price} onChange={e => setPrice(e.target.value)} />
+          <div style={{ margin: '15px 0', padding: 10, border: '1px dashed #ccc', borderRadius: 8 }}>
+            <input type="file" accept=".pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.txt,.csv,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp" onChange={e => setFile(e.target.files?.[0] || null)} />
+          </div>
+          <button disabled={!title.trim() || busy}>{busy ? 'Publication...' : 'Publier la ressource'}</button>
+        </form>
+      </div>
+
+      {mine.length > 0 && <h3>Mes ressources</h3>}
+      {mine.map(r => (
+        <div className="card" key={r.id}>
+          <b>{r.title}</b> <small>({r.kind})</small>
+          <p>{r.description}</p>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
+            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
+          </div>
+        </div>
+      ))}
+
+      <h3>Communauté</h3>
+      {others.map(r => (
+        <div className="card" key={r.id}>
+          <b>{r.title}</b> par {r.profiles?.display_name ?? 'KOMYA'}
+          <p>{r.description}</p>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button className="secondary" onClick={() => void shareExternal(r)}>🔗 Partager</button>
+            <button className="secondary" onClick={() => void shareInternal(r)}>📢 Publier sur l'accueil</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+===== FICHIER : src/components/InstallPrompt.tsx =====
+import { useEffect, useState } from 'react';
+
+type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+
+export default function InstallPrompt() {
+  const [evt, setEvt] = useState<BIPEvent | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  useEffect(() => {
+    const h = (e: Event) => { e.preventDefault(); setEvt(e as BIPEvent); };
+    window.addEventListener('beforeinstallprompt', h);
+    return () => window.removeEventListener('beforeinstallprompt', h);
+  }, []);
+
+  if (standalone || hidden) return null;
+
+  return (
+    <div className="card" style={{ border: '1px solid #10b981', backgroundColor: '#f0fdf4', marginBottom: '16px', padding: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+        <div>
+          <b>📲 Installer KOMYA</b>
+          <p style={{ margin: '4px 0 0', fontSize: '0.85em', color: '#666' }}>
+            {ios ? "Appuie sur Partager ↗️ puis « Sur l'écran d'accueil »." : "Ajoute l'application à ton écran d'accueil."}
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          {evt ? (
+            <button onClick={() => void evt.prompt().then(() => setEvt(null))} style={{ padding: '8px 12px', background: '#10b981', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
+              Installer
+            </button>
+          ) : (
+            <button onClick={() => alert("Ouvre le menu de ton navigateur et choisis 'Installer l'application' ou 'Ajouter à l'écran d'accueil'.")} style={{ padding: '8px 12px', background: '#10b981', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
+              Comment faire ?
+            </button>
+          )}
+          <button className="secondary" onClick={() => setHidden(true)} style={{ padding: '8px 12px', background: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+            Plus tard
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
