@@ -15,7 +15,17 @@ type Case = { id: string; reason: string; details: string | null; evidence_url: 
 const FILE_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'mp4'];
 // Valeurs attendues en base (minuscules), distinctes des libellés affichés.
 const KIND_VALUES: Record<string, string> = { Formation: 'formation', Outil: 'outil', Service: 'service', Modèle: 'modele', modele: 'modele', formation: 'formation', outil: 'outil', service: 'service' };
-const DELIVERY_VALUES: Record<string, string> = { 'En ligne': 'online', 'Présentiel': 'presentiel', 'Mixte': 'mixte', online: 'online', presentiel: 'presentiel', mixte: 'mixte' };
+const DELIVERY_VALUES: Record<string, string> = {
+  'En ligne': 'download',
+  'Présentiel': 'session',
+  'Mixte': 'manual',
+
+  download: 'download',
+  link: 'link',
+  text: 'text',
+  session: 'session',
+  manual: 'manual'
+};
 
 export default function ProviderSpace({ userId }: { userId: string }) {
   const [isProvider, setIsProvider] = useState<boolean | null>(null);
@@ -47,32 +57,43 @@ export default function ProviderSpace({ userId }: { userId: string }) {
     ]);
     setDash((d.data ?? null) as Dash | null);
     const list = (m.data ?? []) as MyRes[];
-    setMine(list); setReviews((rv.data ?? []) as unknown as Rev[]);
+    setMine(list);
+    setReviews((rv.data ?? []) as unknown as Rev[]);
     if (list.length) {
       const s = await supabase.rpc('komya_resource_stats', { rids: list.map(x => x.id) });
       setStats(Object.fromEntries(((s.data ?? []) as Stat[]).map(x => [x.resource_id, x])));
     }
     const ids = [...new Set((n.data ?? []).map(x => x.entity_id as string).filter(Boolean))];
     const got: Case[] = [];
-    for (const id of ids) { const v = await supabase.rpc('komya_report_view_for_provider', { rid: id }); if (!v.error && v.data) got.push(v.data as Case); }
+    for (const id of ids) {
+      const v = await supabase.rpc('komya_report_view_for_provider', { rid: id });
+      if (!v.error && v.data) got.push(v.data as Case);
+    }
     setCases(got);
   }, [userId]);
+
   useEffect(() => { void load(); }, [load]);
 
   async function activate(e: FormEvent) {
     e.preventDefault();
     const { error: err } = await supabase.from('profiles').update({ is_provider: true, ...act }).eq('id', userId);
-    if (err) setError(frError(err)); else { setMsg('Ton espace prestataire est activé. Tu gardes ton compte de membre.'); void load(); }
+    if (err) setError(frError(err));
+    else { setMsg('Ton espace prestataire est activé. Tu gardes ton compte de membre.'); void load(); }
   }
+
   function pickFile(list: FileList | null) {
-    const x = list?.[0]; setError('');
+    const x = list?.[0];
+    setError('');
     if (!x) { setFile(null); return; }
     if (!FILE_EXTS.includes(extOf(x.name))) { setError('Formats acceptés : PDF, Word, Excel, PowerPoint, TXT, CSV, JPG, PNG, MP3, MP4.'); return; }
     if (x.size > MAX_FILE) { setError('Le fichier est trop volumineux : il fait ' + prettySize(x.size) + ', alors que la limite est de 1,5 Mo.'); return; }
     setFile(x);
   }
+
   async function publish(e: FormEvent) {
-    e.preventDefault(); setError(''); setMsg('');
+    e.preventDefault();
+    setError('');
+    setMsg('');
     // Validation précise, champ par champ. Seuls le titre et la catégorie sont
     // obligatoires ; tous les autres champs sont facultatifs.
     const title = f.title.trim();
@@ -86,7 +107,9 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       const d = new Date(until);
       if (!until || Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 5 * 60000) { setError('Choisis une date et une heure situées au moins 5 minutes dans le futur.'); return; }
       expires = d.toISOString();
-    } else if (dur) expires = new Date(Date.now() + Number(dur) * 3600000).toISOString();
+    } else if (dur) {
+      expires = new Date(Date.now() + Number(dur) * 3600000).toISOString();
+    }
     let meta: { file_path: string; file_name: string; file_type: string; file_size: number } | null = null;
     if (file) {
       const path = `${userId}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
@@ -95,35 +118,54 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       meta = { file_path: path, file_name: file.name, file_type: file.type, file_size: file.size };
     }
     const { error: err } = await supabase.from('resources').insert({
-      created_by: userId, title,
+      created_by: userId,
+      title,
       summary: f.summary.trim() || null,
       category: f.category,
       kind: KIND_VALUES[f.kind] ?? 'formation',
-      delivery_mode: DELIVERY_VALUES[f.delivery_mode] ?? 'online',
+      delivery_mode: DELIVERY_VALUES[f.delivery_mode] ?? 'download',
       access_conditions: f.access_conditions.trim() || null,
       duration: f.duration.trim() || null,
       sessions: f.sessions.trim() || null,
       contact_mode: f.contact_mode.trim() || null,
       body: f.body.trim() || null,
       link_url: link || null,
-      published: true, by_member: true, expires_at: expires, ...(meta ?? {}),
+      published: true,
+      by_member: true,
+      expires_at: expires,
+      ...(meta ?? {}),
     });
-    if (err) setError(frError(err)); else { setMsg(expires ? 'Ressource publiée : elle disparaîtra automatiquement à l’échéance choisie.' : 'Ressource publiée : elle est visible dans le catalogue.'); setFile(null); setDur(''); setUntil(''); setF({ ...f, title: '', summary: '', body: '', link_url: '', access_conditions: '', duration: '', sessions: '', contact_mode: '' }); void load(); }
+    if (err) setError(frError(err));
+    else {
+      setMsg(expires ? 'Ressource publiée : elle disparaîtra automatiquement à l’échéance choisie.' : 'Ressource publiée : elle est visible dans le catalogue.');
+      setFile(null);
+      setDur('');
+      setUntil('');
+      setF({ ...f, title: '', summary: '', body: '', link_url: '', access_conditions: '', duration: '', sessions: '', contact_mode: '' });
+      void load();
+    }
   }
+
   async function toggle(r: MyRes) {
     const { error: err } = await supabase.from('resources').update({ published: !r.published }).eq('id', r.id);
-    if (err) setError(frError(err)); else void load();
+    if (err) setError(frError(err));
+    else void load();
   }
+
   async function remove(r: MyRes) {
     if (!window.confirm(`Supprimer définitivement « ${r.title} » ? Ses fichiers seront effacés et les membres n’y auront plus accès.`)) return;
     if (r.file_path) await supabase.storage.from('resource-files').remove([r.file_path]);
     const { error: derr } = await supabase.from('resources').delete().eq('id', r.id);
-    if (derr) setError(frError(derr)); else { setMsg('Ressource supprimée.'); void load(); }
+    if (derr) setError(frError(derr));
+    else { setMsg('Ressource supprimée.'); void load(); }
   }
+
   async function answer(id: string) {
     const { error: err } = await supabase.rpc('komya_report_respond', { rid: id, txt: answers[id] ?? '' });
-    if (err) setError(frError(err)); else { setMsg('Ta version des faits a été transmise à l’équipe.'); void load(); }
+    if (err) setError(frError(err));
+    else { setMsg('Ta version des faits a été transmise à l’équipe.'); void load(); }
   }
+
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   if (isProvider === null) return <p>Chargement…</p>;
@@ -138,10 +180,12 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
+
   return (
     <>
       <h2>Mon espace prestataire</h2>
-      {msg && <p role="status">{msg}</p>}{error && <p className="error" role="alert">{error}</p>}
+      {msg && <p role="status">{msg}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {dash && (
         <div className="card">
           <b>Mon activité</b>
@@ -155,7 +199,8 @@ export default function ProviderSpace({ userId }: { userId: string }) {
           <p><small>Motif : {c.reason}{c.details ? ` · ${c.details}` : ''}</small></p>
           {c.provider_response ? <p><small>Ta réponse : {c.provider_response}</small></p> : <>
             <textarea aria-label="Ta version des faits" placeholder="Explique ta version des faits" value={answers[c.id] ?? ''} onChange={e => setAnswers({ ...answers, [c.id]: e.target.value })} />
-            <button disabled={!(answers[c.id] ?? '').trim()} onClick={() => void answer(c.id)}>Envoyer ma réponse</button></>}
+            <button disabled={!(answers[c.id] ?? '').trim()} onClick={() => void answer(c.id)}>Envoyer ma réponse</button>
+          </>}
         </div>
       ))}
       <form className="card" onSubmit={e => void publish(e)}>
@@ -177,7 +222,8 @@ export default function ProviderSpace({ userId }: { userId: string }) {
           <input aria-label="Prise de contact" placeholder="Comment te contacter (WhatsApp, appel…)" value={f.contact_mode} onChange={set('contact_mode')} />
         </>}
         <label><small>Durée de visibilité</small>
-          <select aria-label="Durée de visibilité" value={dur} onChange={e => setDur(e.target.value)}>{DURATIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <select aria-label="Durée de visibilité" value={dur} onChange={e => setDur(e.target.value)}>{DURATIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </label>
         {dur === 'custom' && <input aria-label="Date et heure de fin" type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} />}
         {dur && <small>À l’échéance, la ressource et ses fichiers sont retirés automatiquement.</small>}
         <button>Publier</button>
@@ -185,7 +231,8 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       <h3>Mes ressources</h3>
       {mine.length === 0 && <p>Tu n’as pas encore publié de ressource.</p>}
       {mine.map(r => (
-        <div className="card" key={r.id}><b>{r.title}</b> <small className="cat">{r.kind}</small>
+        <div className="card" key={r.id}>
+          <b>{r.title}</b> <small className="cat">{r.kind}</small>
           <p><small>{r.suspended_at ? 'Suspendue par la modération' : r.expires_at && new Date(r.expires_at) < new Date() ? 'Expirée' : r.published ? 'Publiée' : 'Suspendue par toi'} · {stats[r.id]?.access_count ?? 0} accès · {stars(stats[r.id]?.avg_rating)}{stats[r.id]?.review_count ? ` (${stats[r.id].review_count} avis)` : ''}</small></p>
           {r.expires_at && <p><Countdown until={r.expires_at} /></p>}
           <div className="row">
@@ -199,4 +246,5 @@ export default function ProviderSpace({ userId }: { userId: string }) {
       {reviews.map(v => <div className="card" key={v.id}><b>{'★'.repeat(v.rating)}</b> <small>sur « {v.resources?.title} » par {v.profiles?.display_name ?? 'un membre'}, {new Date(v.created_at).toLocaleDateString('fr-FR')}</small>{v.comment && <p>{v.comment}</p>}</div>)}
     </>
   );
-}
+         }
+      
