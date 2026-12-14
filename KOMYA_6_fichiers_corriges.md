@@ -2796,7 +2796,7 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
     setBusy(false);
     // En cas d'échec, les fichiers restent dans la liste pour pouvoir republier sans tout ressaisir.
     if (boxes.length === 0) { setDraft(''); setFiles([]); setLinks([]); }
-    else { setFiles(files.filter((_, i) => false).length === 0 ? files : files); setErrBoxes(boxes); setNotice('Publication envoyée avec ' + attached + ' pièce(s) jointe(s) sur ' + files.length + '.'); }
+    else { setErrBoxes(boxes); setNotice('Publication envoyée avec ' + attached + ' pièce(s) jointe(s) sur ' + files.length + '.'); }
     if (boxes.length === 0 && files.length > 0) console.log('[KOMYA publication complète] ' + attached + ' pièce(s) jointe(s).');
     onPosted();
   }
