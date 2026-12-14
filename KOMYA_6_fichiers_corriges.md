@@ -2695,11 +2695,19 @@ import { POST_CATS } from '../lib/format';
 
 const FILE_EXTS = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv'];
 
-// Formate l'erreur brute de Supabase : code, message, details, hint. Rien n'est masqué.
-function rawErr(e: unknown): string {
-  if (!e) return 'erreur inconnue';
-  const o = e as { code?: string; message?: string; details?: string; hint?: string };
-  return [o.code, o.message, o.details, o.hint].filter(Boolean).join(' | ');
+type ErrBox = { label: string; code: string; message: string; details: string; hint: string; where: string };
+
+// Extrait les 4 champs de l'erreur brute Supabase. Rien n'est masqué.
+function toErrBox(label: string, where: string, e: unknown): ErrBox {
+  const o = (e ?? {}) as { code?: string; message?: string; details?: string; hint?: string };
+  return {
+    label,
+    where,
+    code: o.code ?? '(non fourni)',
+    message: o.message ?? '(non fourni)',
+    details: o.details ?? '(non fourni)',
+    hint: o.hint ?? '(non fourni)',
+  };
 }
 
 export default function PostComposer({ userId, networkId, onPosted }: { userId: string; networkId: string | null; onPosted: () => void }) {
@@ -2710,6 +2718,7 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
   const [linkInput, setLinkInput] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [errBoxes, setErrBoxes] = useState<ErrBox[]>([]);
   const [busy, setBusy] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -2748,23 +2757,26 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
     e.preventDefault();
     const body = draft.trim();
     if (!body || body.length > MAX_POST || busy) return;
-    setBusy(true); setError(''); setNotice('');
-    // 1. Création du post (await systématique, avant toute pièce jointe)
+    setBusy(true); setError(''); setNotice(''); setErrBoxes([]);
     const { data, error: err, status: pstatus } = await supabase.from('posts')
       .insert({ body, author_id: userId, category, network_id: networkId }).select('id').single();
     console.log('[KOMYA post insert] status=' + pstatus, '| data=', data, '| error=', err);
-    if (err || !data) { setBusy(false); setError('Le post n’a pas été créé : ' + rawErr(err)); return; }
+    if (err || !data) {
+      setBusy(false);
+      setErrBoxes([toErrBox('Création de la publication', 'posts.insert()', err)]);
+      return;
+    }
     const postId = data.id as string;
-    // 2. Pour chaque fichier, dans l'ordre : upload PUIS insert (await partout, séquentiel)
-    const problems: string[] = [];
+    const boxes: ErrBox[] = [];
     let attached = 0;
+    // Séquence stricte par fichier : upload (await) PUIS insert (await). Aucun parallelisme.
     for (const f of files) {
       const path = userId + '/' + postId + '/' + Math.random().toString(36).slice(2, 8) + '-' + f.name.replace(/[^\w.-]/g, '_');
       const up = await supabase.storage.from('post-media').upload(path, f, { contentType: mimeOf(f.name) ?? f.type });
       console.log('[KOMYA upload] ' + f.name + ' → ' + path, '| error=', up.error, '| data=', up.data);
       if (up.error) {
         console.error('[KOMYA upload ERREUR BRUTE]', f.name, up.error);
-        problems.push('Upload de ' + f.name + ' refusé : ' + rawErr(up.error));
+        boxes.push(toErrBox('Upload de « ' + f.name + ' »', 'storage.from(\'post-media\').upload()', up.error));
         continue;
       }
       const payload = { post_id: postId, path, name: f.name, mime: mimeOf(f.name) ?? f.type };
@@ -2772,23 +2784,20 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
       console.log('[KOMYA attachment insert] payload=', payload, '| status=' + ins.status, '| data=', ins.data, '| error=', ins.error);
       if (ins.error) {
         console.error('[KOMYA attachment insert ERREUR BRUTE]', ins.error);
-        problems.push('Enregistrement de ' + f.name + ' refusé : ' + rawErr(ins.error));
+        boxes.push(toErrBox('Enregistrement de « ' + f.name + ' »', 'post_attachments.insert()', ins.error));
         continue;
       }
       attached++;
     }
     for (const l of links) {
       const { error: lerr } = await supabase.rpc('komya_add_post_link', { pid: postId, u: l });
-      if (lerr) { console.error('[KOMYA link ERREUR BRUTE]', l, lerr); problems.push('Lien refusé (' + l + ') : ' + rawErr(lerr)); }
+      if (lerr) { console.error('[KOMYA link ERREUR BRUTE]', l, lerr); boxes.push(toErrBox('Lien « ' + l + ' »', 'rpc komya_add_post_link', lerr)); }
     }
     setBusy(false);
-    setDraft(''); setFiles([]); setLinks([]);
-    if (problems.length) {
-      setNotice('Publication envoyée avec ' + attached + ' pièce(s) jointe(s). Problèmes : ' + problems.join('  •  '));
-      console.error('[KOMYA problèmes publication]', problems);
-    } else if (files.length > 0) {
-      console.log('[KOMYA publication complète] ' + attached + ' pièce(s) jointe(s) enregistrée(s).');
-    }
+    // En cas d'échec, les fichiers restent dans la liste pour pouvoir republier sans tout ressaisir.
+    if (boxes.length === 0) { setDraft(''); setFiles([]); setLinks([]); }
+    else { setFiles(files.filter((_, i) => false).length === 0 ? files : files); setErrBoxes(boxes); setNotice('Publication envoyée avec ' + attached + ' pièce(s) jointe(s) sur ' + files.length + '.'); }
+    if (boxes.length === 0 && files.length > 0) console.log('[KOMYA publication complète] ' + attached + ' pièce(s) jointe(s).');
     onPosted();
   }
 
@@ -2813,7 +2822,22 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
         <button disabled={!draft.trim() || busy}>{busy ? 'Publication en cours…' : 'Publier'}</button>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="error" role="alert">{notice}</p>}
+      {errBoxes.length > 0 && (
+        <div role="alert" style={{ border: '2px solid #c0392b', backgroundColor: '#fdecea', color: '#7f1d1d', borderRadius: 8, padding: 12, margin: '8px 0' }}>
+          <b>⚠️ {errBoxes.length} erreur(s) lors de la publication</b>
+          {notice && <p><small>{notice}</small></p>}
+          {errBoxes.map((b, i) => (
+            <div key={i} style={{ borderTop: '1px solid #f5c6cb', marginTop: 8, paddingTop: 8 }}>
+              <b>{b.label}</b> <small>({b.where})</small>
+              <p style={{ margin: '4px 0 0' }}><small><b>code :</b> {b.code}</small></p>
+              <p style={{ margin: '2px 0 0' }}><small><b>message :</b> {b.message}</small></p>
+              <p style={{ margin: '2px 0 0' }}><small><b>details :</b> {b.details}</small></p>
+              <p style={{ margin: '2px 0 0' }}><small><b>hint :</b> {b.hint}</small></p>
+            </div>
+          ))}
+          <button type="button" className="secondary" style={{ marginTop: 8 }} onClick={() => setErrBoxes([])}>Fermer</button>
+        </div>
+      )}
     </>
   );
 }
