@@ -2697,17 +2697,9 @@ const FILE_EXTS = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv'];
 
 type ErrBox = { label: string; code: string; message: string; details: string; hint: string; where: string };
 
-// Extrait les 4 champs de l'erreur brute Supabase. Rien n'est masqué.
 function toErrBox(label: string, where: string, e: unknown): ErrBox {
   const o = (e ?? {}) as { code?: string; message?: string; details?: string; hint?: string };
-  return {
-    label,
-    where,
-    code: o.code ?? '(non fourni)',
-    message: o.message ?? '(non fourni)',
-    details: o.details ?? '(non fourni)',
-    hint: o.hint ?? '(non fourni)',
-  };
+  return { label, where, code: o.code ?? '(non fourni)', message: o.message ?? '(non fourni)', details: o.details ?? '(non fourni)', hint: o.hint ?? '(non fourni)' };
 }
 
 export default function PostComposer({ userId, networkId, onPosted }: { userId: string; networkId: string | null; onPosted: () => void }) {
@@ -2758,20 +2750,13 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
     const body = draft.trim();
     if (!body || body.length > MAX_POST || busy) return;
     setBusy(true); setError(''); setNotice(''); setErrBoxes([]);
-    const { data, error: err, status: pstatus } = await supabase.from('posts')
-      .insert({ body, author_id: userId, category, network_id: networkId }).select('id').single();
-    console.log('[KOMYA post insert] status=' + pstatus, '| data=', data, '| error=', err);
-    if (err || !data) {
-      setBusy(false);
-      setErrBoxes([toErrBox('Création de la publication', 'posts.insert()', err)]);
-      return;
-    }
-    const postId = data.id as string;
     const boxes: ErrBox[] = [];
-    let attached = 0;
-    // Séquence stricte par fichier : upload (await) PUIS insert (await). Aucun parallelisme.
+    // RESTAURATION du flux v1.5 : les fichiers sont téléversés AVANT la création du post,
+    // et le chemin de la première photo est écrit dans posts.image_path — le mécanisme
+    // qui affiche les images depuis des mois (colonne encore utilisée par l'affichage).
+    const uploaded: { name: string; path: string; mime: string }[] = [];
     for (const f of files) {
-      const path = userId + '/' + postId + '/' + Math.random().toString(36).slice(2, 8) + '-' + f.name.replace(/[^\w.-]/g, '_');
+      const path = userId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + f.name.replace(/[^\w.-]/g, '_');
       const up = await supabase.storage.from('post-media').upload(path, f, { contentType: mimeOf(f.name) ?? f.type });
       console.log('[KOMYA upload] ' + f.name + ' → ' + path, '| error=', up.error, '| data=', up.data);
       if (up.error) {
@@ -2779,14 +2764,23 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
         boxes.push(toErrBox('Upload de « ' + f.name + ' »', 'storage.from(\'post-media\').upload()', up.error));
         continue;
       }
-      const payload = { post_id: postId, path, name: f.name, mime: mimeOf(f.name) ?? f.type };
+      uploaded.push({ name: f.name, path, mime: mimeOf(f.name) ?? f.type });
+    }
+    const firstImage = uploaded.find(u => u.mime.startsWith('image/'));
+    // Création du post, avec image_path si une photo a été téléversée (mécanisme historique).
+    const { data, error: err, status: pstatus } = await supabase.from('posts')
+      .insert({ body, author_id: userId, category, network_id: networkId, ...(firstImage ? { image_path: firstImage.path } : {}) })
+      .select('id').single();
+    console.log('[KOMYA post insert] status=' + pstatus, '| data=', data, '| error=', err);
+    if (err || !data) { setBusy(false); setErrBoxes([toErrBox('Création de la publication', 'posts.insert()', err)]); return; }
+    const postId = data.id as string;
+    // post_attachments : enregistrement de chaque pièce jointe (nouvelle capacité, erreur brute si refus).
+    let attached = 0;
+    for (const u of uploaded) {
+      const payload = { post_id: postId, path: u.path, name: u.name, mime: u.mime };
       const ins = await supabase.from('post_attachments').insert(payload).select('id').single();
       console.log('[KOMYA attachment insert] payload=', payload, '| status=' + ins.status, '| data=', ins.data, '| error=', ins.error);
-      if (ins.error) {
-        console.error('[KOMYA attachment insert ERREUR BRUTE]', ins.error);
-        boxes.push(toErrBox('Enregistrement de « ' + f.name + ' »', 'post_attachments.insert()', ins.error));
-        continue;
-      }
+      if (ins.error) { console.error('[KOMYA attachment insert ERREUR BRUTE]', ins.error); boxes.push(toErrBox('Enregistrement de « ' + u.name + ' »', 'post_attachments.insert()', ins.error)); continue; }
       attached++;
     }
     for (const l of links) {
@@ -2794,10 +2788,8 @@ export default function PostComposer({ userId, networkId, onPosted }: { userId: 
       if (lerr) { console.error('[KOMYA link ERREUR BRUTE]', l, lerr); boxes.push(toErrBox('Lien « ' + l + ' »', 'rpc komya_add_post_link', lerr)); }
     }
     setBusy(false);
-    // En cas d'échec, les fichiers restent dans la liste pour pouvoir republier sans tout ressaisir.
     if (boxes.length === 0) { setDraft(''); setFiles([]); setLinks([]); }
-    else { setErrBoxes(boxes); setNotice('Publication envoyée avec ' + attached + ' pièce(s) jointe(s) sur ' + files.length + '.'); }
-    if (boxes.length === 0 && files.length > 0) console.log('[KOMYA publication complète] ' + attached + ' pièce(s) jointe(s).');
+    else { setErrBoxes(boxes); setNotice('Publication créée avec ' + attached + ' pièce(s) jointe(s) sur ' + files.length + (firstImage ? '. La première photo est affichée via le mécanisme historique.' : '.')); }
     onPosted();
   }
 
