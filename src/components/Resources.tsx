@@ -36,6 +36,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
     setFavs((f.data ?? []).map(x => x.resource_id as string));
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setOpen(initialResource); }, [initialResource]);
 
   async function toggleFav(id: string) {
     if (favs.includes(id)) {
@@ -93,7 +94,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
       </div>
 
       {favItems.length > 0 && <h4>❤️ Mes ressources enregistrées</h4>}
-      {favItems.map(r => <ResourceCard key={r.id} r={r} fav={true} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onCopy={() => void copyResourceLink(r)} KIND_LABEL={KIND_LABEL} KIND_ICON={KIND_ICON} />)}
+      {favItems.map(r => <ResourceCard key={r.id} r={r} fav={true} onFav={() => void toggleFav(r.id)} onOpen={() => { setOpen(r.id); window.history.pushState({}, '', '/resource/' + encodeURIComponent(r.id)); }} onShare={() => void shareExternal(r)} onCopy={() => void copyResourceLink(r)} KIND_LABEL={KIND_LABEL} KIND_ICON={KIND_ICON} />)}
 
       <h4>Tout le catalogue</h4>
       {shown.length === 0 && <p>Aucune ressource dans cette catégorie pour le moment.</p>}
