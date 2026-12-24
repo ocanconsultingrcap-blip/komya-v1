@@ -66,11 +66,22 @@ self.addEventListener('notificationclick', event => {
 
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const destination = new URL(targetUrl, self.location.origin);
     for (const client of windows) {
       if (new URL(client.url).origin !== self.location.origin) continue;
-      client.postMessage({ type: 'KOMYA_PUSH_NAVIGATE', entityType, entityId });
-      if ('focus' in client) return client.focus();
+      // Si la page est déjà sur cette destination, le message permet à React
+      // de rafraîchir la cible sans recharger. Sinon, naviguer le client garantit
+      // le deep link même si son écouteur React n'est pas encore monté.
+      if (new URL(client.url).href === destination.href) {
+        client.postMessage({ type: 'KOMYA_PUSH_NAVIGATE', entityType, entityId });
+        return client.focus();
+      }
+      if ('navigate' in client) {
+        const navigated = await client.navigate(destination.href);
+        if (navigated) return navigated.focus();
+      }
+      return client.focus();
     }
-    return self.clients.openWindow(targetUrl);
+    return self.clients.openWindow(destination.href);
   })());
 });

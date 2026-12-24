@@ -1,0 +1,30 @@
+name: Verify KOMYA feature branch (no deploy)
+
+on:
+  push:
+    branches:
+      - feature/komya-background-push-no-deploy
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript and Vite production build
+        run: npm run build
+      - name: Check server and service-worker JavaScript syntax
+        run: |
+          node --check netlify/functions/push-dispatch.mjs
+          node --check netlify/functions/resource-preview.mjs
+          node --check netlify/functions/sitemap.mjs
+          node --check public/sw.js
