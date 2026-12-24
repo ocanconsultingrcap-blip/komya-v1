@@ -52,7 +52,7 @@ Aucun secret Vault d'envoi ne doit être créé avant que l'URL de la fonction s
 
 ## Migrations Supabase
 
-Les migrations du dépôt `0014` à `0024` couvrent :
+Les migrations du dépôt `0014` à `0025` couvrent :
 - table des abonnements Push et politiques RLS ;
 - aperçus publics de ressources et publications ;
 - catégories et filtres de publications ;
@@ -61,11 +61,15 @@ Les migrations du dépôt `0014` à `0024` couvrent :
 - RPC de distribution Push protégées par secret ;
 - garde-fous de visibilité des contenus ;
 - privilèges des fonctions et sécurisation du `search_path` ;
-- optimisation des politiques RLS.
+- optimisation des politiques RLS ;
+- contrôle d'appartenance aux conversations pour les reçus de lecture ;
+- restriction des statistiques détaillées aux propriétaires de ressources et à la modération.
 
-Les migrations `0014` à `0024` ont été enregistrées dans le projet Supabase KOMYA. La migration `0024` retire les droits anon inutiles sur `komya_delete_network`, `komya_toggle_pin` et `komya_increment_post_view`, tout en maintenant leur accès authentifié. Elle fixe aussi leur `search_path` vide.
+Les migrations `0014` à `0025` ont été enregistrées dans le projet Supabase KOMYA. La migration `0024` retire les droits anon inutiles sur `komya_delete_network`, `komya_toggle_pin` et `komya_increment_post_view`, tout en maintenant leur accès authentifié. Elle fixe aussi leur `search_path` vide.
 
 La migration `0024` optimise les 67 politiques RLS qui réévaluaient `auth.uid()` à chaque ligne, en le remplaçant par une sous-requête stable `(select auth.uid())`, sans changer les conditions d'accès.
+
+La migration `0025` impose l'appartenance à une conversation avant de marquer les messages comme lus, limite les statistiques de ressources à leur propriétaire ou à la modération, et ne compte les vues que pour les publications visibles.
 
 ## Aperçus sociaux et SEO
 
@@ -76,7 +80,7 @@ La migration `0024` optimise les 67 politiques RLS qui réévaluaient `auth.uid(
 - Les routes `/post/:id`, `/network-post/:id` et `/resource/:id` sont réécrites vers le rendu serveur des aperçus Open Graph et Twitter.
 - Les liens profonds de groupes/réseaux, profils et conversations sont interprétés côté application.
 
-## Contrôles Supabase observés après la migration 0024
+## Contrôles Supabase observés après la migration 0025
 
 - 41 tables publiques sur 41 ont RLS activée.
 - `push_subscriptions` possède 4 politiques RLS et n'est pas lisible ni inscriptible par `anon`.
@@ -84,6 +88,9 @@ La migration `0024` optimise les 67 politiques RLS qui réévaluaient `auth.uid(
 - La fonction trigger Push n'est exécutable ni par `anon` ni par `authenticated`.
 - Les deux RPC Push sont exécutables par `anon` uniquement pour permettre l'appel Netlify, mais exigent le secret partagé stocké dans Vault.
 - Les 67 politiques RLS optimisées ont été réécrites ; le contrôle de performance ne signale plus `auth_rls_initplan`.
+- Le test d'un utilisateur non membre d'une conversation est refusé ; un membre conserve le droit de marquer ses messages reçus comme lus.
+- Le test d'un non-propriétaire ne renvoie aucune statistique privée ; le propriétaire conserve l'accès à ses propres statistiques.
+- Le test de comptage des vues est limité aux publications visibles.
 
 ## Alertes restantes, à traiter sans révocation globale
 
@@ -92,6 +99,7 @@ Le dernier contrôle Supabase continue de signaler :
 - 68 fonctions `SECURITY DEFINER` accessibles à `authenticated`. Plusieurs sont des fonctions métier ou des helpers RLS utilisés par l'application. Il faut poursuivre la revue individuelle de leurs corps, contrôles d'identité et autorisations avant de retirer des droits.
 - La protection des mots de passe compromis Supabase Auth est désactivée. Elle doit être activée dans les paramètres Auth du projet ; aucun outil de configuration Auth n'est disponible dans cette session.
 - 20 alertes de performance `multiple_permissive_policies` subsistent. Les politiques ont des conditions distinctes ; leur fusion doit être faite une table/action à la fois en conservant strictement la logique OR.
+- 38 clés étrangères sont signalées sans index dédié et 8 index sont signalés comme inutilisés ; ils demandent une analyse d'usage et de charge avant toute modification.
 
 Ces alertes ne sont pas déclarées corrigées. La sécurité n'est pas présentée comme « sans avertissement ».
 
