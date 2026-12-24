@@ -71,7 +71,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
 
   async function share() {
     const isInterview = post.category === 'Interview';
-    const url = isInterview ? `${window.location.origin}/?interview=${post.id}` : `${window.location.origin}/?post=${post.id}`;
+    const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
     const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url: url };
     
     if (navigator.share) {
