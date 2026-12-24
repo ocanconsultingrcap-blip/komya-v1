@@ -38,7 +38,7 @@ La clé publique VAPID doit être identique dans `VAPID_PUBLIC_KEY` et `VITE_VAP
 
 ## Migration Supabase
 
-Les migrations 0014 à 0020 créent les abonnements, les RPC d'aperçu, les deep links de commentaires, le sitemap public, les RPC de distribution Push et les garde-fous de visibilité. Elles ont été appliquées au projet Supabase KOMYA.
+Les migrations 0014 à 0021 créent les abonnements, les RPC d'aperçu, les deep links de commentaires, le sitemap public, les RPC de distribution Push et les garde-fous de visibilité. Elles ont été appliquées au projet Supabase KOMYA. La migration 0021 permet aussi aux notifications de commentaire historiques d'ouvrir le commentaire exact lorsqu'une correspondance unique est trouvée.
 
 Après avoir configuré les variables Netlify et déployé la fonction `push-dispatch` lors du déploiement autorisé, enregistrer les deux secrets dans Supabase Vault, en utilisant exactement le même `PUSH_DISPATCH_SECRET` que dans Netlify :
 
