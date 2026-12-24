@@ -107,43 +107,49 @@ export default function App() {
     if (window.location.pathname.startsWith('/resource/') || new URLSearchParams(window.location.search).has('resource')) window.history.replaceState({}, '', '/');
   }, []);
   const openResource = useCallback((id: string) => {
+    setTargetPostId(null); setTargetCommentId(null); setTargetConversationId(null);
+    setTargetNetworkId(null); setTargetProfileId(null); setStartOn(null);
     setResourceId(id); setTab('resources');
     window.history.pushState({}, '', `/resource/${encodeURIComponent(id)}`);
   }, []);
   const navigateNotification = useCallback((type: string, id: string) => {
+    const clearTargets = () => {
+      setResourceId(null); setStartOn(null);
+      setTargetPostId(null); setTargetCommentId(null); setTargetConversationId(null);
+      setTargetNetworkId(null); setTargetProfileId(null);
+    };
     if (type === 'comment') {
       void supabase.from('comments').select('post_id').eq('id', id).maybeSingle().then(({ data, error }) => {
         if (error || !data?.post_id) return;
-        setTargetConversationId(null); setTargetNetworkId(null); setTargetProfileId(null);
+        clearTargets();
         setTargetPostId(data.post_id); setTargetCommentId(id); setTab('home');
         window.history.pushState({}, '', `/post/${encodeURIComponent(data.post_id)}?comment=${encodeURIComponent(id)}`);
       });
       return;
     }
     if (type === 'post') {
-      setTargetCommentId(null);
-      setTargetConversationId(null);
-      setTargetPostId(id);
-      setTab('home');
+      clearTargets();
+      setTargetPostId(id); setTab('home');
       window.history.pushState({}, '', `/post/${encodeURIComponent(id)}`);
       return;
     }
     if (type === 'resource') {
-      setTargetPostId(null);
-      setTargetConversationId(null);
       openResource(id);
       return;
     }
     if (type === 'conversation') {
-      setTargetPostId(null); setTargetConversationId(id); setTab('messages');
+      clearTargets();
+      setTargetConversationId(id); setTab('messages');
       window.history.pushState({}, '', `/?conversation=${encodeURIComponent(id)}`); return;
     }
     if (type === 'group' || type === 'network') {
-      setTargetNetworkId(id); setTargetProfileId(null); setTab('network');
+      clearTargets();
+      setTargetNetworkId(id); setTab('network');
       window.history.pushState({}, '', `/group/${encodeURIComponent(id)}`); return;
     }
     if (type === 'profile') {
-      setTargetProfileId(id); setTargetNetworkId(null); setTab('network');
+      clearTargets();
+      setTargetProfileId(id); setTab('network');
       window.history.pushState({}, '', `/profile/${encodeURIComponent(id)}`); return;
     }
   }, [openResource]);
