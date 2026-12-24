@@ -29,7 +29,7 @@ function resourceIdFromLocation(): string | null {
 }
 
 function postIdFromLocation(): string | null {
-  const match = window.location.pathname.match(/^\/post\/([^/]+)\/?$/);
+  const match = window.location.pathname.match(/^\/(?:post|network-post)\/([^/]+)\/?$/);
   if (match) {
     try { return decodeURIComponent(match[1]); } catch { return null; }
   }
@@ -193,7 +193,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => { setTargetPostId(null); if (window.location.pathname.startsWith('/post/') || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => { setTargetPostId(null); if (/^\/(post|network-post)\//.test(window.location.pathname) || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
           </>
         )}
         {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} initialNetworkId={targetNetworkId} initialProfileId={targetProfileId} onClearDeepLink={() => { setTargetNetworkId(null); setTargetProfileId(null); if (/^\/(group|network|profile)\//.test(window.location.pathname)) window.history.replaceState({}, '', '/'); }} />}

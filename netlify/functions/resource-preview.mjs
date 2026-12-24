@@ -53,15 +53,23 @@ async function loadPublishedResource(id) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
-// Seules les interviews sont lisibles anonymement selon la politique RLS actuelle.
-// Les autres publications restent privées et ne livrent aucune métadonnée au crawler.
-async function loadPublicInterview(id) {
-  const url = env('VITE_SUPABASE_URL') || env('SUPABASE_URL');
+async function loadPublicPost(id, networkPost = false) {
+  const url = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
   const anonKey = env('VITE_SUPABASE_ANON_KEY') || env('SUPABASE_ANON_KEY');
-  const post = await fetchRow('posts', id, 'id,body,category,deleted_at',
-    { category: 'eq.Interview', deleted_at: 'is.null' }, anonKey, url);
-  if (!post || post.category !== 'Interview' || post.deleted_at) return null;
-  return post;
+  if (!url || !anonKey) return null;
+  const response = await fetch(new URL('/rest/v1/rpc/komya_public_post_preview', url), {
+    method: 'POST',
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ p_post_id: id, p_network_post: networkPost }),
+  });
+  if (!response.ok) throw new Error(`Supabase post preview request failed: ${response.status}`);
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows[0] || null : null;
 }
 
 export default async (request) => {
@@ -85,32 +93,37 @@ export default async (request) => {
   let item = null;
   if (validId) {
     try {
-      item = kind === 'post' ? await loadPublicInterview(id) : await loadPublishedResource(id);
+      item = isPost ? await loadPublicPost(id, isNetworkPost) : await loadPublishedResource(id);
     } catch (error) { console.error('Share preview metadata error:', error); }
   }
 
-  const isPost = kind === 'post';
+  const isPost = kind === 'post' || kind === 'network-post';
+  const isNetworkPost = kind === 'network-post';
   const title = isPost
-    ? (item ? 'Interview KOMYA' : SITE_NAME)
+    ? (item ? (item.category === 'Interview' ? `Interview de ${item.author_name || 'membre KOMYA'}` : `${item.category || 'Publication'} | KOMYA`) : SITE_NAME)
     : (item?.title ? `${item.title} | KOMYA` : SITE_NAME);
   const description = isPost
     ? (item?.body?.trim() ? item.body.trim().replace(/\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
     : (item?.summary?.trim() ? item.summary.trim().slice(0, 220) : DEFAULT_DESCRIPTION);
+  const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
+  const imageUrl = item?.image_path && supabaseUrl
+    ? new URL(`/storage/v1/object/public/post-media/${item.image_path.split('/').map(encodeURIComponent).join('/')}`, supabaseUrl).toString()
+    : DEFAULT_IMAGE;
   const canonicalUrl = validId
-    ? `${url.origin}/${isPost ? 'post' : 'resource'}/${encodeURIComponent(id)}`
+    ? `${url.origin}/${(kind === 'network-post' ? 'network-post' : isPost ? 'post' : 'resource')}/${encodeURIComponent(id)}`
     : url.origin + '/';
 
   html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   html = setMeta(html, 'name', 'description', description);
   html = setMeta(html, 'property', 'og:title', title);
   html = setMeta(html, 'property', 'og:description', description);
-  html = setMeta(html, 'property', 'og:image', DEFAULT_IMAGE);
+  html = setMeta(html, 'property', 'og:image', imageUrl);
   html = setMeta(html, 'property', 'og:url', canonicalUrl);
   html = setMeta(html, 'property', 'og:type', 'article');
   html = setMeta(html, 'name', 'twitter:card', 'summary_large_image');
   html = setMeta(html, 'name', 'twitter:title', title);
   html = setMeta(html, 'name', 'twitter:description', description);
-  html = setMeta(html, 'name', 'twitter:image', DEFAULT_IMAGE);
+  html = setMeta(html, 'name', 'twitter:image', imageUrl);
   html = html.replace('</head>', `  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />\n  </head>`);
 
   return new Response(html, {

@@ -6,7 +6,7 @@ import ReportButton from './ReportButton';
 import Attachments from './Attachments';
 import Avatar from './Avatar';
 
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; image_path?: string | null; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
+export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; network_id?: string | null; image_path?: string | null; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
 type Comment = { id: string; body: string; created_at: string; author_id: string; parent_id: string | null; profiles: { display_name: string } | null };
 type Reaction = { user_id: string; reaction: string };
 
@@ -71,7 +71,8 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
 
   async function share() {
     const isInterview = post.category === 'Interview';
-    const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
+    const route = post.network_id ? 'network-post' : 'post';
+    const url = `${window.location.origin}/${route}/${encodeURIComponent(post.id)}`;
     const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url: url };
     
     if (navigator.share) {

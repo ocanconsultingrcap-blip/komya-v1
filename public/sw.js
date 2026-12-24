@@ -47,6 +47,8 @@ self.addEventListener('notificationclick', event => {
   if (entityType === 'post' && entityId) targetUrl = `/post/${encodeURIComponent(entityId)}`;
   else if (entityType === 'resource' && entityId) targetUrl = `/resource/${encodeURIComponent(entityId)}`;
   else if (entityType === 'conversation' && entityId) targetUrl = `/?conversation=${encodeURIComponent(entityId)}`;
+  else if ((entityType === 'group' || entityType === 'network') && entityId) targetUrl = `/group/${encodeURIComponent(entityId)}`;
+  else if (entityType === 'profile' && entityId) targetUrl = `/profile/${encodeURIComponent(entityId)}`;
 
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
