@@ -13,7 +13,7 @@ console.log([
   '',
   '# Clé privée : Netlify, scope Functions uniquement',
   `VAPID_PRIVATE_KEY=${privateKey}`,
-  'VAPID_SUBJECT=https://komya.netlify.app',
+  'VAPID_SUBJECT=https://komya-1.netlify.app',
   '',
   '# Même valeur dans Netlify (Functions) et Supabase Vault',
   `PUSH_DISPATCH_SECRET=${dispatchSecret}`,
