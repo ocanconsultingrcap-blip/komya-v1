@@ -49,9 +49,19 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
   }
 
   async function shareExternal(r: Resource) {
-    const url = `${window.location.origin}/?resource=${r.id}`;
-    if (navigator.share) { try { await navigator.share({ title: r.title, text: r.summary ?? 'Ressource KOMYA', url }); } catch { /* annulé */ } }
-    else { await navigator.clipboard.writeText(url); setInfo('Lien copié !'); setTimeout(() => setInfo(''), 2000); }
+    const url = `${window.location.origin}/resource/${encodeURIComponent(r.id)}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: r.title, text: r.summary ?? 'Ressource KOMYA', url }); return; }
+      catch (err) { if (err instanceof DOMException && err.name === 'AbortError') return; }
+    }
+    await copyResourceLink(r);
+  }
+
+  async function copyResourceLink(r: Resource) {
+    const url = `${window.location.origin}/resource/${encodeURIComponent(r.id)}`;
+    try { await navigator.clipboard.writeText(url); setInfo('Lien de la ressource copié !'); }
+    catch { setInfo(url); }
+    window.setTimeout(() => setInfo(''), 4000);
   }
 
   const KIND_LABEL: Record<string, string> = { guide: 'Guide', formation: 'Formation', outil: 'Outil', service: 'Service', modele: 'Modèle', modèle: 'Modèle' };
@@ -83,7 +93,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
       </div>
 
       {favItems.length > 0 && <h4>❤️ Mes ressources enregistrées</h4>}
-      {favItems.map(r => <ResourceCard key={r.id} r={r} fav={true} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} KIND_LABEL={KIND_LABEL} KIND_ICON={KIND_ICON} />)}
+      {favItems.map(r => <ResourceCard key={r.id} r={r} fav={true} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} onCopy={() => void copyResourceLink(r)} KIND_LABEL={KIND_LABEL} KIND_ICON={KIND_ICON} />)}
 
       <h4>Tout le catalogue</h4>
       {shown.length === 0 && <p>Aucune ressource dans cette catégorie pour le moment.</p>}
@@ -93,7 +103,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
 }
 
 function ResourceCard({ r, fav, onFav, onOpen, onShare, KIND_LABEL, KIND_ICON }: {
-  r: Resource; fav: boolean; onFav: () => void; onOpen: () => void; onShare: () => void;
+  r: Resource; fav: boolean; onFav: () => void; onOpen: () => void; onShare: () => void; onCopy: () => void;
   KIND_LABEL: Record<string, string>; KIND_ICON: Record<string, string>;
 }) {
   const expired = r.expires_at ? new Date(r.expires_at) < new Date() : false;
@@ -111,7 +121,8 @@ function ResourceCard({ r, fav, onFav, onOpen, onShare, KIND_LABEL, KIND_ICON }:
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="secondary" onClick={onOpen}>📖 Lire</button>
         <button className="secondary" aria-label="Enregistrer" onClick={onFav}>{fav ? '❤️' : '🤍'}</button>
-        <button className="secondary" aria-label="Partager" onClick={onShare}>🔗</button>
+        <button className="secondary" aria-label="Partager" onClick={onShare}>Partager</button>
+        <button className="secondary" aria-label="Copier le lien de la ressource" onClick={onCopy}>Copier le lien</button>
       </div>
     </article>
   );
