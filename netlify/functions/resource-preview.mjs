@@ -20,10 +20,20 @@ function env(name) {
   catch { return process.env[name] || ''; }
 }
 
+function publicPostImageUrl(path) {
+  const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
+  if (!path || !supabaseUrl) return null;
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  return new URL(`/storage/v1/object/public/post-media/${encodedPath}`, supabaseUrl).toString();
+}
+
 async function signedPostImageUrl(path) {
   const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
   const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
-  if (!path || !supabaseUrl || !serviceRoleKey) return null;
+  // Tant que post-media est encore public, utiliser son URL publique. Après
+  // migration 0029, la clé serveur permet de produire une URL signée.
+  if (!serviceRoleKey) return publicPostImageUrl(path);
+  if (!path || !supabaseUrl) return null;
 
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
   const endpoint = new URL(`/storage/v1/object/sign/post-media/${encodedPath}`, supabaseUrl);
@@ -40,7 +50,7 @@ async function signedPostImageUrl(path) {
   if (!response.ok) throw new Error(`Unable to sign public post preview image: ${response.status}`);
   const result = await response.json();
   const signedPath = result.signedURL || result.signedUrl;
-  return signedPath ? new URL(signedPath, supabaseUrl).toString() : null;
+  return signedPath ? new URL(signedPath, supabaseUrl).toString() : publicPostImageUrl(path);
 }
 
 async function fetchRow(table, id, select, filters, key, url) {
