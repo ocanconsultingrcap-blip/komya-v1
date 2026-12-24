@@ -156,6 +156,7 @@ async function sendOne(subscription, payload, publicKey, privateKey) {
   const body = await encryptPush(subscription, payload);
   const response = await fetch(subscription.endpoint, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       Authorization: `vapid t=${token}, k=${publicKey}`,
       'Content-Type': 'application/octet-stream',
