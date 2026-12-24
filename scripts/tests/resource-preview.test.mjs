@@ -117,7 +117,7 @@ test('private or unavailable posts receive generic metadata and no signed image'
   assert.equal(response.status, 200);
   assert.match(html, /<title>KOMYA - Le réseau des entrepreneurs qui avancent\.<\/title>/);
   assert.doesNotMatch(html, /PRIVATE POST CONTENT/);
-  assert.match(html, /og:image\" content=\"https:\/\/komya\\.example\/icons\/icon-512\\.png/);
+  assert.ok(html.includes('property="og:image" content="https://komya.example/icons/icon-512.png"'));
   assert.equal(calls.signedImages, 0);
 });
 
@@ -126,9 +126,9 @@ test('homepage preview uses the incoming host for canonical and Open Graph URLs'
   const { response } = await runPreview('/', () => []);
   const html = await response.text();
   assert.equal(response.status, 200);
-  assert.match(html, /og:url\" content=\"https:\/\/komya\\.example\//);
-  assert.match(html, /og:image\" content=\"https:\/\/komya\\.example\/icons\/icon-512\\.png/);
-  assert.match(html, /canonical\" href=\"https:\/\/komya\\.example\//);
+  assert.ok(html.includes('property="og:url" content="https://komya.example/'));
+  assert.ok(html.includes('property="og:image" content="https://komya.example/icons/icon-512.png"'));
+  assert.ok(html.includes('<link rel="canonical" href="https://komya.example/'));
 });
 
 test('public resource preview contains only its title and summary', async () => {
