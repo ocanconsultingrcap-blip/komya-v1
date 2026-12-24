@@ -87,6 +87,16 @@ export default function App() {
     if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }
   }, [openResource]);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      const id = resourceIdFromLocation();
+      setResourceId(id);
+      if (id) setTab('resources');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
   async function deleteAccount() {
