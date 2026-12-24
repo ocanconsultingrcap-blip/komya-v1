@@ -1,7 +1,7 @@
 -- 0028 : préparer les médias de publication à une lecture contrôlée.
 -- Cette migration ne rend PAS le bucket privé. Elle reste compatible avec
 -- l'application actuellement publiée, qui utilise encore des URLs publiques.
--- La migration 0029 fera le basculement après le déploiement du code signé.
+-- La migration 0030 fera le basculement après le déploiement du code signé.
 
 create or replace function public.komya_can_read_post_media(objname text)
 returns boolean
