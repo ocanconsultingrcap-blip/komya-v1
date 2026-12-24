@@ -15,6 +15,13 @@
 - [x] Extensions Supabase Vault et pg_net présentes.
 - [x] Aucun abonnement Push enregistré pour le moment.
 
+## Données publiques disponibles pour les tests
+
+- La RPC d'aperçu des ressources a été testée directement sur Supabase : elle renvoie le titre et le résumé attendus.
+- Le sitemap public renvoie actuellement 7 URL.
+- La base ne contient actuellement aucune publication de catégorie `Interview` et aucun réseau public ; les aperçus réels de publications/réseaux ne peuvent donc pas être validés avec un contenu de production existant. Les tests automatisés couvrent les métadonnées d'interview et la protection des publications non publiques.
+- Il existe actuellement une ressource publiée utilisable pour tester le partage.
+
 ## État des Deploy Previews
 
 Les erreurs Netlify avec code 2 concernent des commits antérieurs de `feature/notifications-deep-links`. Une tentative plus récente, sur le commit `0c06487e80bcd7fddb4d289ab4ba171d86d6d85d`, a produit un Deploy Preview en état `ready`. Les logs détaillés des builds échoués ne sont pas accessibles via les informations Netlify disponibles ; leur cause exacte n'est donc pas affirmée.
