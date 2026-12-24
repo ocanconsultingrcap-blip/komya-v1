@@ -43,7 +43,7 @@ Aucune clé ni aucun secret n'est versionné. La clé Service Role n'est utilis�
 
 - **0027 — appliquée en production** : retrait des anciennes politiques permissives de `resource-files`, suppression des lectures générales sur les buckets privés vides `offer-media` et `resource-media`, suppression de l'ancien droit d'insertion non conditionné par `komya_active()` sur `post-media`.
 - **0028 — prête à appliquer** : complète `komya_can_read_post_media` pour `posts.image_path` et `post_attachments`, et inclut la première image jointe dans l'aperçu public. Elle ne modifie pas la visibilité du bucket.
-- **0029 — préparée, non appliquée** : rend `post-media` privé. À appliquer uniquement après le déploiement autorisé du code React et Netlify qui utilisent les URLs signées. Aucun objet n'est supprimé ou déplacé.
+- **0029 — préparée dans GitHub, non appliquée** : rend `post-media` privé. À appliquer uniquement après le déploiement autorisé du code React et Netlify qui utilisent les URLs signées. Aucun objet n'est supprimé ou déplacé.
 
 L'audit a trouvé 32 objets `post-media` : deux liés à des publications supprimées, 23 liés à des posts du fil public et sept sans post ou pièce jointe active. La migration 0029 empêchera leur accès public direct, tout en conservant l'accès propriétaire et celui des publications visibles.
 
