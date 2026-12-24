@@ -103,7 +103,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
   );
 }
 
-function ResourceCard({ r, fav, onFav, onOpen, onShare, KIND_LABEL, KIND_ICON }: {
+function ResourceCard({ r, fav, onFav, onOpen, onShare, onCopy, KIND_LABEL, KIND_ICON }: {
   r: Resource; fav: boolean; onFav: () => void; onOpen: () => void; onShare: () => void; onCopy: () => void;
   KIND_LABEL: Record<string, string>; KIND_ICON: Record<string, string>;
 }) {
