@@ -33,6 +33,7 @@ self.addEventListener('push', event => {
     data: {
       entityType: payload.entityType || null,
       entityId: payload.entityId || null,
+      postId: payload.postId || null,
     },
   };
   event.waitUntil(self.registration.showNotification(title, options));
@@ -47,6 +48,7 @@ self.addEventListener('notificationclick', event => {
   if (entityType === 'post' && entityId) targetUrl = `/post/${encodeURIComponent(entityId)}`;
   else if (entityType === 'resource' && entityId) targetUrl = `/resource/${encodeURIComponent(entityId)}`;
   else if (entityType === 'conversation' && entityId) targetUrl = `/?conversation=${encodeURIComponent(entityId)}`;
+  else if (entityType === 'comment' && entityId && data.postId) targetUrl = `/post/${encodeURIComponent(data.postId)}?comment=${encodeURIComponent(entityId)}`;
   else if ((entityType === 'group' || entityType === 'network') && entityId) targetUrl = `/group/${encodeURIComponent(entityId)}`;
   else if (entityType === 'profile' && entityId) targetUrl = `/profile/${encodeURIComponent(entityId)}`;
 

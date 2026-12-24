@@ -209,6 +209,15 @@ export default async (request) => {
       select: 'id,endpoint,p256dh,auth',
       user_id: `eq.${notification.user_id}`,
     });
+    let commentPostId = null;
+    if (notification.entity_type === 'comment' && notification.entity_id) {
+      const comments = await supabaseRows(baseUrl, serviceKey, 'comments', {
+        select: 'id,post_id',
+        id: `eq.${notification.entity_id}`,
+        limit: '1',
+      });
+      commentPostId = comments[0]?.post_id || null;
+    }
 
     const payload = {
       notificationId: notification.id,
@@ -216,6 +225,7 @@ export default async (request) => {
       body: String(notification.body || 'Tu as une nouvelle notification.').slice(0, 180),
       entityType: notification.entity_type || null,
       entityId: notification.entity_id || null,
+      postId: commentPostId,
     };
 
     let sent = 0;
