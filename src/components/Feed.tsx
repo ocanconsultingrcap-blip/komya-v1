@@ -60,7 +60,8 @@ export default function Feed({ userId, staff = false, onGo, initialPost, onClear
       </div>
       <Lives userId={userId} />
       {error && <p className="error" role="alert">{error}</p>}
-      {initialPost && <button className="secondary" onClick={() => onClearInitialPost?.()}>← Retour à l’accueil</button>}\n      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
+      {initialPost && <button className="secondary" onClick={() => onClearInitialPost?.()}>← Retour à l’accueil</button>}
+      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
       {!loading && posts.length === 0 && !error && <p>Aucune publication pour le moment. Appuie sur ➕ Publier pour lancer la conversation.</p>}
       {loading && <p>Chargement…</p>}
       {more && !loading && posts.length > 0 && <button className="secondary" onClick={() => void load(posts.length)}>Voir plus</button>}
