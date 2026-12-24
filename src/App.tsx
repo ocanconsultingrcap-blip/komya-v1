@@ -162,7 +162,8 @@ export default function App() {
       const commentId = commentIdFromLocation();
       const networkId = networkIdFromLocation();
       const profileId = profileIdFromLocation();
-      setResourceId(id); setTargetPostId(postId); setTargetConversationId(conversationId);
+      setResourceId(id); setStartOn(null);
+      setTargetPostId(postId); setTargetConversationId(conversationId);
       setTargetNetworkId(networkId); setTargetProfileId(profileId); setTargetCommentId(commentId);
       if (id) setTab('resources');
       else if (conversationId) setTab('messages');
