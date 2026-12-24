@@ -6,7 +6,7 @@ import ReportButton from './ReportButton';
 import Attachments from './Attachments';
 import Avatar from './Avatar';
 
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; image_path?: string | null; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
+export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; network_id?: string | null; image_path?: string | null; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
 type Comment = { id: string; body: string; created_at: string; author_id: string; parent_id: string | null; profiles: { display_name: string } | null };
 type Reaction = { user_id: string; reaction: string };
 
@@ -20,7 +20,7 @@ const REACTIONS: [string, string, string][] = [
 const QUICK_EMOJIS = ['👍', '👎', '❤️', '😂', '🙏', '🔥', '💡'];
 const MAX_LENGTH = 250;
 
-export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
+export default function PostCard({ post, userId, onDelete, canModerate = false, initialCommentId = null }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean; initialCommentId?: string | null }) {
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [commentsCount, setCommentsCount] = useState(0);
@@ -31,6 +31,16 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
   const [pinned, setPinned] = useState(!!post.pinned);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [sharePublic, setSharePublic] = useState(false);
+
+  useEffect(() => {
+    if (initialCommentId) void loadComments();
+  }, [initialCommentId, post.id]);
+
+  useEffect(() => {
+    if (!initialCommentId || !comments) return;
+    document.getElementById(`komya-comment-${initialCommentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [comments, initialCommentId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -69,16 +79,64 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
     setShowReactions(false);
   }
 
+  async function setPublicPreview(enabled: boolean): Promise<boolean> {
+    setError('');
+    const { data, error: err } = await supabase.rpc('komya_set_post_share_public', {
+      p_post_id: post.id,
+      p_enabled: enabled,
+    });
+    if (err) { setError(frError(err)); return false; }
+    if (data !== true) { setError('Seul l’auteur peut modifier l’aperçu public de cette publication.'); return false; }
+    setSharePublic(enabled);
+    return true;
+  }
+
   async function share() {
     const isInterview = post.category === 'Interview';
-    const url = isInterview ? `${window.location.origin}/?interview=${post.id}` : `${window.location.origin}/?post=${post.id}`;
-    const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url: url };
-    
+    if (!post.network_id && !isInterview && post.author_id === userId) {
+      const { data: currentPreview, error: statusError } = await supabase.rpc('komya_set_post_share_public', {
+        p_post_id: post.id,
+        p_enabled: null,
+      });
+      if (statusError) {
+        // Le lien reste partageable même avant l'application de la migration 0029.
+        setError('L’aperçu public détaillé sera disponible après l’activation de cette option sur la base. Le lien peut tout de même être partagé.');
+      } else if (currentPreview === true) {
+        setSharePublic(true);
+      } else {
+        const confirmed = window.confirm(
+          'Activer l’aperçu public ? Les 220 premiers caractères et la première image de cette publication pourront apparaître dans les aperçus de son lien (WhatsApp, Facebook, LinkedIn…).'
+        );
+        if (confirmed) await setPublicPreview(true);
+      }
+    }
+    const route = post.network_id ? 'network-post' : 'post';
+    const url = `${window.location.origin}/${route}/${encodeURIComponent(post.id)}`;
+    const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url };
+
+    const copyLink = async () => {
+      if (!navigator.clipboard?.writeText) {
+        setError('Le partage natif est indisponible et le presse-papiers n’est pas accessible dans ce navigateur.');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {
+        setError('Impossible de copier le lien. Vérifie les autorisations du navigateur.');
+      }
+    };
+
     if (navigator.share) {
-      try { await navigator.share(shareData); } catch (err) { console.log('Partage annulé'); }
+      try {
+        await navigator.share(shareData);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        await copyLink();
+      }
     } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true); setTimeout(() => setCopied(false), 2000);
+      await copyLink();
     }
   }
 
@@ -153,6 +211,9 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
         </div>
         <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
         <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
+        {post.author_id === userId && !post.network_id && post.category !== 'Interview' && sharePublic && (
+          <button className="secondary" onClick={() => void setPublicPreview(false)}>Désactiver l’aperçu public</button>
+        )}
         {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
         {(post.author_id === userId || canModerate)
           ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>
@@ -166,7 +227,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
           {parents.length === 0 && <small>Aucun commentaire.</small>}
           
           {parents.map(parent => (
-            <div key={parent.id} style={{ marginBottom: 16 }}>
+            <div key={parent.id} id={`komya-comment-${parent.id}`} style={{ marginBottom: 16 }}>
               {/* Commentaire principal */}
               <p style={{ margin: 0 }}>
                 <b>{parent.profiles?.display_name ?? 'Membre KOMYA'}</b> : {parent.body}
@@ -180,7 +241,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false }
               {/* Réponses imbriquées */}
               <div style={{ marginLeft: 24, marginTop: 8, borderLeft: '2px solid #eee', paddingLeft: 12 }}>
                 {getReplies(parent.id).map(reply => (
-                  <div key={reply.id} style={{ marginBottom: 8 }}>
+                  <div key={reply.id} id={`komya-comment-${reply.id}`} style={{ marginBottom: 8 }}>
                     <p style={{ margin: 0 }}>
                       <b>{reply.profiles?.display_name ?? 'Membre'}</b> : {reply.body}
                     </p>

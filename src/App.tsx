@@ -19,18 +19,58 @@ import InstallPrompt from './components/InstallPrompt';
 import Onboarding from './components/Onboarding';
 
 type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
+
+function resourceIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/resource\/([^/]+)\/?$/);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  }
+  return new URLSearchParams(window.location.search).get('resource');
+}
+
+function postIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/(?:post|network-post)\/([^/]+)\/?$/);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.get('interview') || params.get('post');
+}
+
+function commentIdFromLocation(): string | null {
+  return new URLSearchParams(window.location.search).get('comment');
+}
+
+function conversationIdFromLocation(): string | null {
+  return new URLSearchParams(window.location.search).get('conversation');
+}
+function networkIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/(?:group|network)\/([^/]+)\/?$/);
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return null; }
+}
+function profileIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/profile\/([^/]+)\/?$/);
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return null; }
+}
 const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : conversationIdFromLocation() ? 'messages' : networkIdFromLocation() || profileIdFromLocation() ? 'network' : 'home');
   const [roles, setRoles] = useState<string[]>([]);
   const [unread, setUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
+  const [resourceId, setResourceId] = useState<string | null>(() => resourceIdFromLocation());
   const [startOn, setStartOn] = useState<'provider' | null>(null);
   const [resourcesVisited, setResourcesVisited] = useState(false);
+  const [targetPostId, setTargetPostId] = useState<string | null>(() => postIdFromLocation());
+  const [targetCommentId, setTargetCommentId] = useState<string | null>(() => commentIdFromLocation());
+  const [targetConversationId, setTargetConversationId] = useState<string | null>(() => conversationIdFromLocation());
+  const [targetNetworkId, setTargetNetworkId] = useState<string | null>(() => networkIdFromLocation());
+  const [targetProfileId, setTargetProfileId] = useState<string | null>(() => profileIdFromLocation());
   const uid = session?.user.id;
 
   useEffect(() => {
@@ -62,8 +102,89 @@ export default function App() {
     return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
   }, [uid, refreshUnread]);
 
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+  const clearResource = useCallback(() => {
+    setResourceId(null); setStartOn(null);
+    if (window.location.pathname.startsWith('/resource/') || new URLSearchParams(window.location.search).has('resource')) window.history.replaceState({}, '', '/');
+  }, []);
+  const openResource = useCallback((id: string) => {
+    setTargetPostId(null); setTargetCommentId(null); setTargetConversationId(null);
+    setTargetNetworkId(null); setTargetProfileId(null); setStartOn(null);
+    setResourceId(id); setTab('resources');
+    window.history.pushState({}, '', `/resource/${encodeURIComponent(id)}`);
+  }, []);
+  const navigateNotification = useCallback((type: string, id: string) => {
+    const clearTargets = () => {
+      setResourceId(null); setStartOn(null);
+      setTargetPostId(null); setTargetCommentId(null); setTargetConversationId(null);
+      setTargetNetworkId(null); setTargetProfileId(null);
+    };
+    if (type === 'comment') {
+      void supabase.from('comments').select('post_id').eq('id', id).maybeSingle().then(({ data, error }) => {
+        if (error || !data?.post_id) return;
+        clearTargets();
+        setTargetPostId(data.post_id); setTargetCommentId(id); setTab('home');
+        window.history.pushState({}, '', `/post/${encodeURIComponent(data.post_id)}?comment=${encodeURIComponent(id)}`);
+      });
+      return;
+    }
+    if (type === 'post') {
+      clearTargets();
+      setTargetPostId(id); setTab('home');
+      window.history.pushState({}, '', `/post/${encodeURIComponent(id)}`);
+      return;
+    }
+    if (type === 'resource') {
+      openResource(id);
+      return;
+    }
+    if (type === 'conversation') {
+      clearTargets();
+      setTargetConversationId(id); setTab('messages');
+      window.history.pushState({}, '', `/?conversation=${encodeURIComponent(id)}`); return;
+    }
+    if (type === 'group' || type === 'network') {
+      clearTargets();
+      setTargetNetworkId(id); setTab('network');
+      window.history.pushState({}, '', `/group/${encodeURIComponent(id)}`); return;
+    }
+    if (type === 'profile') {
+      clearTargets();
+      setTargetProfileId(id); setTab('network');
+      window.history.pushState({}, '', `/profile/${encodeURIComponent(id)}`); return;
+    }
+  }, [openResource]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const id = resourceIdFromLocation();
+      const postId = postIdFromLocation();
+      const conversationId = conversationIdFromLocation();
+      const commentId = commentIdFromLocation();
+      const networkId = networkIdFromLocation();
+      const profileId = profileIdFromLocation();
+      setResourceId(id); setStartOn(null);
+      setTargetPostId(postId); setTargetConversationId(conversationId);
+      setTargetNetworkId(networkId); setTargetProfileId(profileId); setTargetCommentId(commentId);
+      if (id) setTab('resources');
+      else if (conversationId) setTab('messages');
+      else if (networkId || profileId) setTab('network');
+      else setTab('home');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const handlePushNavigation = (event: MessageEvent) => {
+      const data = event.data as { type?: string; entityType?: string; entityId?: string } | null;
+      if (data?.type === 'KOMYA_PUSH_NAVIGATE' && data.entityType && data.entityId) {
+        navigateNotification(data.entityType, data.entityId);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handlePushNavigation);
+    return () => navigator.serviceWorker.removeEventListener('message', handlePushNavigation);
+  }, [navigateNotification]);
 
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
@@ -95,10 +216,10 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} initialCommentId={targetCommentId} onClearInitialPost={() => { setTargetPostId(null); setTargetCommentId(null); if (/^\/(post|network-post)\//.test(window.location.pathname) || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
           </>
         )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
+        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} initialNetworkId={targetNetworkId} initialProfileId={targetProfileId} onClearDeepLink={() => { setTargetNetworkId(null); setTargetProfileId(null); if (/^\/(group|network|profile)\//.test(window.location.pathname)) window.history.replaceState({}, '', '/'); }} />}
         {tab === 'publier' && (
           <>
             <h2>Publier</h2>
@@ -108,8 +229,11 @@ export default function App() {
         )}
         {tab === 'challenges' && <Challenges userId={uid} />}
         {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
+        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} initialConversation={targetConversationId} onClearInitialConversation={() => {
+          setTargetConversationId(null);
+          if (new URLSearchParams(window.location.search).has('conversation')) window.history.replaceState({}, '', '/');
+        }} />}
+        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} onNavigate={navigateNotification} />}
         {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
         {tab === 'legal' && <Legal />}
         {tab === 'profile' && (

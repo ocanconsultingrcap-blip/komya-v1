@@ -8,14 +8,16 @@ import Avatar from './Avatar';
 
 type Member = { id: string; display_name: string; country: string | null; city: string | null; sector: string | null; business_name: string | null; is_provider: boolean; control_level: number; avatar_url: string | null };
 
-export default function Reseau({ userId, onOpenResource }: { userId: string; onOpenResource: (id: string) => void }) {
+export default function Reseau({ userId, onOpenResource, initialNetworkId = null, initialProfileId = null, onClearDeepLink }: { userId: string; onOpenResource: (id: string) => void; initialNetworkId?: string | null; initialProfileId?: string | null; onClearDeepLink?: () => void }) {
   const [view, setView] = useState<'members' | 'networks'>('members');
+  useEffect(() => { if (initialNetworkId) setView('networks'); }, [initialNetworkId]);
   const [q, setQ] = useState('');
   const [sector, setSector] = useState('');
   const [country, setCountry] = useState('');
   const [providers, setProviders] = useState(false);
   const [list, setList] = useState<Member[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialProfileId);
+  useEffect(() => { if (initialProfileId) setOpen(initialProfileId); }, [initialProfileId]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const clean = (s: string) => s.trim().replace(/[%_]/g, '');
@@ -33,14 +35,14 @@ export default function Reseau({ userId, onOpenResource }: { userId: string; onO
   }, [q, sector, country, providers, userId]);
   useEffect(() => { if (view === 'members') void load(); }, [load, view]);
 
-  if (open) return <ProfileView targetId={open} userId={userId} onBack={() => setOpen(null)} onOpenResource={onOpenResource} />;
+  if (open) return <ProfileView targetId={open} userId={userId} onBack={() => { setOpen(null); onClearDeepLink?.(); }} onOpenResource={onOpenResource} />;
   return (
     <>
       <div className="chips">
         <button className={view === 'members' ? 'on' : ''} onClick={() => setView('members')}>Membres</button>
         <button className={view === 'networks' ? 'on' : ''} onClick={() => setView('networks')}>Réseaux</button>
       </div>
-      {view === 'networks' && <Networks userId={userId} />}
+      {view === 'networks' && <Networks userId={userId} initialNetworkId={initialNetworkId} onClearDeepLink={onClearDeepLink} />}
       {view === 'members' && (
         <>
           <h2>Découvrir des membres</h2>
@@ -56,7 +58,7 @@ export default function Reseau({ userId, onOpenResource }: { userId: string; onO
               <p style={{ display: 'flex', alignItems: 'center', gap: 10, margin: 0 }}><Avatar name={m.display_name} url={m.avatar_url} size={44} /><b>{m.display_name}</b></p>{m.is_provider && <small className="cat">Prestataire</small>}
               <p><small>{[m.business_name, m.sector, [m.city, m.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Profil à compléter'}</small></p>
               {m.is_provider && <p><small>{CONTROL[m.control_level]}</small></p>}
-              <button className="secondary" onClick={() => setOpen(m.id)}>Voir le profil</button>
+              <button className="secondary" onClick={() => { setOpen(m.id); window.history.pushState({}, '', `/profile/${encodeURIComponent(m.id)}`); }}>Voir le profil</button>
             </div>
           ))}
         </>

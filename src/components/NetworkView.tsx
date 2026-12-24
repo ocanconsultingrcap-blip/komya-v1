@@ -21,7 +21,7 @@ export default function NetworkView({ network, userId, myRole, onBack }: { netwo
 
   const load = useCallback(async () => {
     const [p, m] = await Promise.all([
-      supabase.from('posts').select('id,body,created_at,author_id,category,pinned,profiles!posts_author_id_fkey(display_name,avatar_url)').eq('network_id', network.id).is('deleted_at', null).order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(50),
+      supabase.from('posts').select('id,body,created_at,author_id,category,pinned,network_id,profiles!posts_author_id_fkey(display_name,avatar_url)').eq('network_id', network.id).is('deleted_at', null).order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(50),
       supabase.from('network_members').select('user_id,role,status,profiles(display_name)').eq('network_id', network.id).in('status', ['active', 'pending']),
     ]);
     const err = p.error ?? m.error;
