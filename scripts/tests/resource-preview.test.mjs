@@ -46,8 +46,10 @@ async function runPreview(path, rpcResult, envOverrides = {}) {
     if (url.pathname.includes('/storage/v1/object/sign/post-media/')) {
       calls.signedImages += 1;
       assert.equal(init.method, 'POST');
+      assert.equal(init.headers.apikey, 'server-only-test-key');
       assert.match(init.headers.Authorization, /Bearer server-only-test-key/);
-      return Response.json({ signedURL: '/object/sign/post-media/private/image.jpg?token=preview-image-token' });
+      assert.equal(JSON.parse(init.body).expiresIn, 7 * 24 * 60 * 60);
+      return Response.json({ signedURL: '/storage/v1/object/sign/post-media/private/image.jpg?token=preview-image-token' });
     }
     throw new Error('Unexpected fetch in share preview test: ' + url);
   };
