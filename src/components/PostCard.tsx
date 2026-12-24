@@ -6,7 +6,7 @@ import ReportButton from './ReportButton';
 import Attachments from './Attachments';
 import Avatar from './Avatar';
 
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; network_id?: string | null; image_path?: string | null; share_public?: boolean; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
+export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; network_id?: string | null; image_path?: string | null; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
 type Comment = { id: string; body: string; created_at: string; author_id: string; parent_id: string | null; profiles: { display_name: string } | null };
 type Reaction = { user_id: string; reaction: string };
 
@@ -31,7 +31,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
   const [pinned, setPinned] = useState(!!post.pinned);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [sharePublic, setSharePublic] = useState(!!post.share_public);
+  const [sharePublic, setSharePublic] = useState(false);
 
   useEffect(() => {
     if (initialCommentId) void loadComments();
@@ -93,11 +93,22 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
 
   async function share() {
     const isInterview = post.category === 'Interview';
-    if (!post.network_id && !isInterview && post.author_id === userId && !sharePublic) {
-      const confirmed = window.confirm(
-        'Activer l’aperçu public ? Les 220 premiers caractères et la première image de cette publication pourront apparaître dans les aperçus de son lien (WhatsApp, Facebook, LinkedIn…).'
-      );
-      if (confirmed && !(await setPublicPreview(true))) return;
+    if (!post.network_id && !isInterview && post.author_id === userId) {
+      const { data: currentPreview, error: statusError } = await supabase.rpc('komya_set_post_share_public', {
+        p_post_id: post.id,
+        p_enabled: null,
+      });
+      if (statusError) {
+        // Le lien reste partageable même avant l'application de la migration 0029.
+        setError('L’aperçu public détaillé sera disponible après l’activation de cette option sur la base. Le lien peut tout de même être partagé.');
+      } else if (currentPreview === true) {
+        setSharePublic(true);
+      } else {
+        const confirmed = window.confirm(
+          'Activer l’aperçu public ? Les 220 premiers caractères et la première image de cette publication pourront apparaître dans les aperçus de son lien (WhatsApp, Facebook, LinkedIn…).'
+        );
+        if (confirmed) await setPublicPreview(true);
+      }
     }
     const route = post.network_id ? 'network-post' : 'post';
     const url = `${window.location.origin}/${route}/${encodeURIComponent(post.id)}`;

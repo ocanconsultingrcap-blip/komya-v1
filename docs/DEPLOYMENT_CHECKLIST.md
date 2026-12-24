@@ -10,7 +10,8 @@
 - [x] PR #14 toujours ouverte en brouillon, non fusionnée.
 - [x] Migration Storage 0027 appliquée en production.
 - [x] Migration Storage 0028 appliquée en production : contrôle d'accès aux médias de publication et image jointe pour l'aperçu social.
-- [x] Migration 0029 présente dans GitHub mais non appliquée : le bucket `post-media` est encore public, ce qui est confirmé par la base.
+- [ ] Migration 0029 préparée dans GitHub mais non appliquée : ajoute le partage public explicite des publications ordinaires.
+- [ ] Migration 0030 préparée dans GitHub mais non appliquée : rend le bucket `post-media` privé. Le bucket est encore public, ce qui est confirmé par la base.
 - [x] Table `push_subscriptions`, politiques RLS, RPC de livraison et trigger après insertion d'une notification présents en production.
 - [x] Extensions Supabase Vault et pg_net présentes.
 - [x] Aucun abonnement Push enregistré pour le moment.
@@ -42,10 +43,10 @@ Au moment du dernier audit, Netlify ne contient que les variables Supabase publi
 
 - [ ] Vérifier le client et les aperçus sociaux avec les URLs signées.
 - [ ] Configurer `SUPABASE_SECRET_KEY` (ou l'ancienne `SUPABASE_SERVICE_ROLE_KEY`) dans le scope Functions de Netlify pour signer les images d'aperçu.
-- [ ] Après validation et publication autorisée du code, appliquer la migration 0029 pour rendre `post-media` privé.
+- [ ] Après validation et publication autorisée du code, appliquer la migration 0030 pour rendre `post-media` privé.
 - [ ] Tester lecture, ajout, suppression et aperçus des images avec plusieurs comptes.
 
-Ne pas appliquer 0029 tant que la version publiée ne sait pas lire les médias via des URLs signées.
+Ne pas appliquer 0030 tant que la version publiée ne sait pas lire les médias via des URLs signées.
 
 ## Validation fonctionnelle externe
 

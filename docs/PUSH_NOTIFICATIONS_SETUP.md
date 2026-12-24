@@ -42,11 +42,11 @@ Les variables Netlify doivent être ajoutées puis prises en compte par une publ
 
 - **0030 — préparée dans GitHub, non appliquée en production** : ajoute le choix de rendre une publication ordinaire partageable publiquement, une RPC limitée à son auteur et l'ajout de ces publications au sitemap. Les interviews restent publiques et les réseaux privés ne sont jamais rendus publics par cette option.
 
-## Migrations Storage 0027–0029
+## Migrations Storage 0027–0030
 
 - **0027 — appliquée en production** : retrait des anciennes politiques permissives de `resource-files`, suppression des lectures générales sur les buckets privés vides `offer-media` et `resource-media`, suppression de l'ancien droit d'insertion non conditionné par `komya_active()` sur `post-media`.
 - **0028 — appliquée en production** : complète `komya_can_read_post_media` pour `posts.image_path` et `post_attachments`, et inclut la première image jointe dans l'aperçu public. Elle ne modifie pas la visibilité du bucket.
-- **0029 — présente dans GitHub, non appliquée en production** : rend `post-media` privé. La base confirme actuellement `storage.buckets.public = true` pour ce bucket. À appliquer uniquement après publication autorisée du client et des fonctions Netlify utilisant les URLs signées. Aucun objet n'est supprimé ou déplacé.
+- **0030 — présente dans GitHub, non appliquée en production** : rend `post-media` privé. La base confirme actuellement `storage.buckets.public = true` pour ce bucket. À appliquer uniquement après publication autorisée du client et des fonctions Netlify utilisant les URLs signées. Aucun objet n'est supprimé ou déplacé.
 
 L'audit antérieur a trouvé 32 objets `post-media` : deux liés à des publications supprimées, 23 liés à des posts du fil public et sept sans post ou pièce jointe active.
 

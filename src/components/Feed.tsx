@@ -18,7 +18,7 @@ export default function Feed({ userId, staff = false, onGo, initialPost, initial
 
   const load = useCallback(async (offset: number) => {
     setLoading(true);
-    let query = supabase.from('posts').select('id,body,created_at,author_id,category,pinned,views,image_path,share_public,profiles!posts_author_id_fkey(display_name,avatar_url)').is('deleted_at', null).is('network_id', null);
+    let query = supabase.from('posts').select('id,body,created_at,author_id,category,pinned,views,image_path,profiles!posts_author_id_fkey(display_name,avatar_url)').is('deleted_at', null).is('network_id', null);
     if (category !== 'Toutes') query = query.eq('category', category);
     const { data, error: err } = await query.order('pinned', { ascending: false }).order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
     setLoading(false);
@@ -32,7 +32,7 @@ export default function Feed({ userId, staff = false, onGo, initialPost, initial
     let active = true;
     setLoading(true); setError('');
     void supabase.from('posts')
-      .select('id,body,created_at,author_id,category,pinned,views,image_path,share_public,profiles!posts_author_id_fkey(display_name,avatar_url)')
+      .select('id,body,created_at,author_id,category,pinned,views,image_path,profiles!posts_author_id_fkey(display_name,avatar_url)')
       .eq('id', initialPost).is('deleted_at', null).maybeSingle()
       .then(({ data, error: err }) => {
         if (!active) return;
