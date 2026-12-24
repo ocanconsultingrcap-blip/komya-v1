@@ -18,6 +18,8 @@ create index if not exists komya_push_subscriptions_user_idx
 alter table public.push_subscriptions enable row level security;
 revoke all on public.push_subscriptions from anon, public;
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant select, delete on public.push_subscriptions to service_role;
+grant select on public.notifications to service_role;
 
 drop policy if exists komya_push_subscriptions_read on public.push_subscriptions;
 create policy komya_push_subscriptions_read on public.push_subscriptions
