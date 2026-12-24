@@ -1,11 +1,42 @@
-# KOMYA V1 — kit de départ
+# KOMYA V1
 
-Socle React/TypeScript/Vite + Supabase : authentification, publication et fil public minimaux. Ce n'est PAS encore l'application complète. Les autres modules doivent être construits par Vibe/Claude selon `docs/INSTRUCTIONS_GENERATION.md`.
+KOMYA est une application web communautaire construite avec React, TypeScript, Vite, Supabase et Netlify.
 
-## Démarrage
-1. Installer Node.js LTS.
-2. Copier `.env.example` vers `.env.local` et renseigner l'URL Supabase et la clé publique (publishable/anon). Jamais de `service_role` ou `sb_secret` dans le navigateur.
-3. `npm install`, puis `npm run dev`.
-4. `npm run build` pour vérifier la compilation.
+## Modules présents
 
-Avant toute migration sur une base existante : sauvegarder et examiner les objets présents. Préférer un projet Supabase de production distinct du prototype.
+- Authentification et profils.
+- Fil de publications, commentaires, réactions et partage.
+- Réseaux publics et privés.
+- Ressources et espace prestataire.
+- Messages privés et notifications internes.
+- Défis, modération, signalements et avis.
+- Stockage Supabase, pièces jointes et expiration des ressources.
+- Statistiques et administration.
+
+Le site de production est accessible à l'adresse https://komya.netlify.app/.
+
+## Développement local
+
+1. Installer Node.js 22 ou une version compatible.
+2. Copier `.env.example` vers `.env.local`.
+3. Renseigner `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` avec les valeurs publiques du projet.
+4. Installer les dépendances : `npm install`.
+5. Démarrer : `npm run dev`.
+6. Vérifier la compilation : `npm run build`.
+7. Lancer les tests ciblés : `node --test scripts/tests/*.test.mjs`.
+
+Ne jamais exposer une clé Service Role, une clé secrète Supabase ou une clé privée VAPID dans le navigateur ou dans le dépôt.
+
+## Travail en cours
+
+La branche `feature/komya-background-push-no-deploy` regroupe les améliorations de partage, d'aperçus sociaux, de navigation profonde, de filtres, de sitemap et de notifications Push.
+
+La vérification GitHub Actions de cette branche est passée : compilation TypeScript/Vite, tests de métadonnées et Web Push, vérification syntaxique des fonctions Netlify et du Service Worker.
+
+La branche n'est pas fusionnée. La PR #14 reste en brouillon. Aucun déploiement de production ou de prévisualisation n'est autorisé sans validation explicite.
+
+## Documentation
+
+- `docs/PUSH_NOTIFICATIONS_SETUP.md` : configuration différée des notifications Push, des aperçus et des migrations Storage.
+- `docs/DEPLOYMENT_CHECKLIST.md` : état réel et conditions de validation avant publication.
+- `docs/ARCHITECTURE.md` : architecture générale.
