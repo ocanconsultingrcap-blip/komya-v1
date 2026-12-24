@@ -93,14 +93,16 @@ export default async (request) => {
   let item = null;
   if (validId) {
     try {
-      item = isPost ? await loadPublicPost(id, isNetworkPost) : await loadPublishedResource(id);
+      item = (kind === 'post' || kind === 'network-post')
+        ? await loadPublicPost(id, kind === 'network-post')
+        : await loadPublishedResource(id);
     } catch (error) { console.error('Share preview metadata error:', error); }
   }
 
   const isPost = kind === 'post' || kind === 'network-post';
   const isNetworkPost = kind === 'network-post';
   const title = isPost
-    ? (item ? (item.category === 'Interview' ? `Interview de ${item.author_name || 'membre KOMYA'}` : `${item.category || 'Publication'} | KOMYA`) : SITE_NAME)
+    ? (item ? (item.category === 'Interview' ? `Interview de ${item.author_name || 'membre KOMYA'}` : item.network_name ? `${item.category || 'Publication'} · ${item.network_name} | KOMYA` : `${item.category || 'Publication'} | KOMYA`) : SITE_NAME)
     : (item?.title ? `${item.title} | KOMYA` : SITE_NAME);
   const description = isPost
     ? (item?.body?.trim() ? item.body.trim().replace(/\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
