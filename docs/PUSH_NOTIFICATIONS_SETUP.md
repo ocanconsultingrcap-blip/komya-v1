@@ -58,6 +58,12 @@ Le projet Netlify `komya` est actuellement protégé par une connexion d'équipe
 
 C'est un **blocage de mise en ligne publique**, distinct des notifications push. Il faudra une décision explicite sur la politique d'accès avant publication. Aucun réglage n'a été modifié.
 
+## Branche de livraison
+
+Le code complet de l'application est actuellement sur `feature/komya-background-push-no-deploy`. Cette branche est **133 commits en avance sur `main`** ; la branche `main` ne contient actuellement ni `package.json`, ni `src/App.tsx`, ni `netlify.toml`.
+
+Ne pas connecter Netlify en choisissant automatiquement `main` : le build échouerait car le projet n'y est pas présent. Avant la mise en ligne, il faudra soit choisir explicitement la branche de travail comme branche de production, soit préparer et valider une fusion vers `main`. Aucune PR ni fusion n'a été créée.
+
 ## Migrations restant à traiter avant publication
 
 Les migrations de sécurité et de partage jusqu'à `0028` sont enregistrées dans l'historique Supabase.
