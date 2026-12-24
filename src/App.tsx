@@ -30,7 +30,9 @@ export default function App() {
   const [unread, setUnread] = useState(0);
   const [resourceId, setResourceId] = useState<string | null>(null);
   const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited, setResourcesVisited] = useState(false);\n  const [targetPostId, setTargetPostId] = useState<string | null>(null);\n  const [targetConversationId, setTargetConversationId] = useState<string | null>(null);
+  const [resourcesVisited, setResourcesVisited] = useState(false);
+  const [targetPostId, setTargetPostId] = useState<string | null>(null);
+  const [targetConversationId, setTargetConversationId] = useState<string | null>(null);
   const uid = session?.user.id;
 
   useEffect(() => {
@@ -63,7 +65,12 @@ export default function App() {
   }, [uid, refreshUnread]);
 
   const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);\n  const navigateNotification = useCallback((type: string, id: string) => {\n    if (type === 'post') { setTargetPostId(id); setTab('home'); return; }\n    if (type === 'resource') { setResourceId(id); setTab('resources'); return; }\n    if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }\n  }, []);
+  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+  const navigateNotification = useCallback((type: string, id: string) => {
+    if (type === 'post') { setTargetPostId(id); setTab('home'); return; }
+    if (type === 'resource') { setResourceId(id); setTab('resources'); return; }
+    if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }
+  }, []);
 
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
