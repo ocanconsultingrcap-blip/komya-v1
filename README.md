@@ -13,7 +13,7 @@ KOMYA est une application web communautaire construite avec React, TypeScript, V
 - Stockage Supabase, pièces jointes et expiration des ressources.
 - Statistiques et administration.
 
-Le site de production est accessible à l'adresse https://komya.netlify.app/.
+Le site de production est accessible à l'adresse https://komya-1.netlify.app/.
 
 ## Développement local
 
