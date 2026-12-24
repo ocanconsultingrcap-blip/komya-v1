@@ -31,12 +31,28 @@ function PushNotifications({ userId }: { userId: string }) {
     setSupported(canPush);
     if (!canPush) return;
     let active = true;
-    void navigator.serviceWorker.getRegistration()
-      .then(registration => registration?.pushManager.getSubscription())
-      .then(subscription => { if (active) setEnabled(Boolean(subscription)); })
-      .catch(() => { if (active) setEnabled(false); });
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
+        if (!subscription) {
+          if (active) setEnabled(false);
+          return;
+        }
+        // A browser subscription can survive a KOMYA account switch. It is only
+        // enabled for the account that owns the endpoint in Supabase.
+        const { data, error } = await supabase.from('push_subscriptions')
+          .select('id').eq('user_id', userId).eq('endpoint', subscription.endpoint).maybeSingle();
+        if (active) {
+          setEnabled(!error && Boolean(data));
+          if (!error && !data) setMessage('Cet appareil doit être associé à ce compte pour recevoir ses notifications.');
+        }
+      } catch {
+        if (active) setEnabled(false);
+      }
+    })();
     return () => { active = false; };
-  }, []);
+  }, [userId]);
 
   async function enable() {
     setBusy(true);
@@ -54,10 +70,23 @@ function PushNotifications({ userId }: { userId: string }) {
       }
       let registration = await navigator.serviceWorker.getRegistration();
       if (!registration) registration = await navigator.serviceWorker.register('/sw.js');
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: decodeVapidKey(publicKey) as BufferSource,
-      });
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        // Never leave a device subscribed to a previous KOMYA account.
+        const { data: owned, error: lookupError } = await supabase.from('push_subscriptions')
+          .select('id').eq('user_id', userId).eq('endpoint', subscription.endpoint).maybeSingle();
+        if (lookupError) throw lookupError;
+        if (!owned) {
+          await subscription.unsubscribe();
+          subscription = null;
+        }
+      }
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidKey(publicKey) as BufferSource,
+        });
+      }
       const json = subscription.toJSON();
       if (!json.keys?.p256dh || !json.keys.auth) throw new Error('Le navigateur a fourni un abonnement incomplet.');
       const { error: saveError } = await supabase.from('push_subscriptions').upsert({
