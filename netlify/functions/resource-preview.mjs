@@ -10,7 +10,7 @@ function escapeHtml(value = '') {
 
 function setMeta(html, attribute, key, value) {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`<meta\s+${attribute}="${escapedKey}"\s+content="[^"]*"\s*\/?>(?:\s*)`, 'i');
+  const pattern = new RegExp(`<meta\\s+${attribute}="${escapedKey}"\\s+content="[^"]*"\\s*\/?>(?:\\s*)`, 'i');
   const tag = `<meta ${attribute}="${key}" content="${escapeHtml(value)}" />`;
   return pattern.test(html) ? html.replace(pattern, tag) : html.replace('</head>', `  ${tag}\n  </head>`);
 }
@@ -103,7 +103,7 @@ export default async (request) => {
     ? (item ? (item.category === 'Interview' ? `Interview de ${item.author_name || 'membre KOMYA'}` : `${item.category || 'Publication'} | KOMYA`) : SITE_NAME)
     : (item?.title ? `${item.title} | KOMYA` : SITE_NAME);
   const description = isPost
-    ? (item?.body?.trim() ? item.body.trim().replace(/\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
+    ? (item?.body?.trim() ? item.body.trim().replace(/\\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
     : (item?.summary?.trim() ? item.summary.trim().slice(0, 220) : DEFAULT_DESCRIPTION);
   const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
   const imageUrl = item?.image_path && supabaseUrl
@@ -113,7 +113,7 @@ export default async (request) => {
     ? `${url.origin}/${(kind === 'network-post' ? 'network-post' : isPost ? 'post' : 'resource')}/${encodeURIComponent(id)}`
     : url.origin + '/';
 
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(/<title>[\\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   html = setMeta(html, 'name', 'description', description);
   html = setMeta(html, 'property', 'og:title', title);
   html = setMeta(html, 'property', 'og:description', description);
