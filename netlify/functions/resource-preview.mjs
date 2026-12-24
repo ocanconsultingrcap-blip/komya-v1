@@ -120,7 +120,7 @@ export default async (request) => {
     ? (item ? (item.category === 'Interview' ? `Interview de ${item.author_name || 'membre KOMYA'}` : `${item.category || 'Publication'} | KOMYA`) : SITE_NAME)
     : (item?.title ? `${item.title} | KOMYA` : SITE_NAME);
   const description = isPost
-    ? (item?.body?.trim() ? item.body.trim().replace(/\\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
+    ? (item?.body?.trim() ? item.body.trim().replace(/\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
     : (item?.summary?.trim() ? item.summary.trim().slice(0, 220) : DEFAULT_DESCRIPTION);
   let imageUrl = DEFAULT_IMAGE;
   if (isPost && item?.image_path) {
@@ -131,7 +131,7 @@ export default async (request) => {
     ? `${url.origin}/${(kind === 'network-post' ? 'network-post' : isPost ? 'post' : 'resource')}/${encodeURIComponent(id)}`
     : url.origin + '/';
 
-  html = html.replace(/<title>[\\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   html = setMeta(html, 'name', 'description', description);
   html = setMeta(html, 'property', 'og:title', title);
   html = setMeta(html, 'property', 'og:description', description);
