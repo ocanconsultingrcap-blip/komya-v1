@@ -29,8 +29,8 @@ test('sitemap uses the incoming production host and only the publishable API key
     const response = await sitemap(new Request('https://komya.example/sitemap.xml'));
     const xml = await response.text();
     assert.equal(response.status, 200);
-    assert.match(xml, /https:\/\/komya\\.example\//);
-    assert.match(xml, /https:\/\/komya\\.example\/resource\/abc/);
+    assert.ok(xml.includes('<loc>https://komya.example/</loc>'));
+    assert.ok(xml.includes('<loc>https://komya.example/resource/abc</loc>'));
     assert.doesNotMatch(xml, /komya\.netlify\.app/);
   } finally {
     globalThis.fetch = previousFetch;
