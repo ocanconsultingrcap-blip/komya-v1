@@ -56,12 +56,13 @@ test('Edge Function Web Push AES-128-GCM payload decrypts to original JSON', asy
     auth: b64url(authSecret),
   }, payload);
 
-  assert.equal(record.readUInt32BE(16), 4096);
-  const keyLength = record[20];
+  const recordBytes = Buffer.from(record);
+  assert.equal(recordBytes.readUInt32BE(16), 4096);
+  const keyLength = recordBytes[20];
   assert.equal(keyLength, 65);
-  const salt = record.subarray(0, 16);
-  const senderPublic = record.subarray(21, 21 + keyLength);
-  const ciphertext = record.subarray(21 + keyLength);
+  const salt = recordBytes.subarray(0, 16);
+  const senderPublic = recordBytes.subarray(21, 21 + keyLength);
+  const ciphertext = recordBytes.subarray(21 + keyLength);
   const sharedSecret = receiver.computeSecret(senderPublic);
   const keyInfo = Buffer.concat([
     Buffer.from('WebPush: info\0', 'utf8'),
