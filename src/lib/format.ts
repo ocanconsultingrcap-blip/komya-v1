@@ -2,6 +2,7 @@ export const POST_CATS = [
   'Questions et entraide',
   'Expériences entrepreneuriales',
   'Réussites et difficultés',
+  'Opportunités',
   'Opportunités et partenariats',
   'Conseils et pratiques',
   'Présentation d\'activité',
@@ -30,9 +31,7 @@ export const BADGES = [
 ];
 
 export function stars(avg: number | null | undefined): string {
-  if (avg === null || avg === undefined || isNaN(avg)) {
-    return '☆☆☆☆☆';
-  }
+  if (avg === null || avg === undefined || isNaN(avg)) return '☆☆☆☆☆';
   const full = Math.floor(avg);
   const half = avg % 1 >= 0.5 ? 1 : 0;
   return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
