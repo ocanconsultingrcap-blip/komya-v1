@@ -106,7 +106,7 @@ test('un clic alors que la destination est déjà ouverte transmet une navigatio
 
   assert.equal(worker.calls.navigate, 0);
   assert.equal(worker.calls.focus, 1);
-  assert.deepEqual(worker.messages, [{
+  assert.deepEqual(JSON.parse(JSON.stringify(worker.messages)), [{
     type: 'KOMYA_PUSH_NAVIGATE',
     entityType: 'post',
     entityId: 'post-123',
