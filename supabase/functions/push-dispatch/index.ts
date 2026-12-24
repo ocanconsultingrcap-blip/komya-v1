@@ -54,6 +54,7 @@ async function sendOne(
   payload: Record<string, unknown>,
   publicKey: string,
   privateKey: string,
+  subject: string,
 ): Promise<"sent" | "expired"> {
   const endpoint = new URL(subscription.endpoint);
   const host = endpoint.hostname.toLowerCase();
@@ -68,7 +69,7 @@ async function sendOne(
     subscription.endpoint,
     publicKey,
     privateKey,
-    env("VAPID_SUBJECT") || "https://komya.netlify.app",
+    subject,
   );
   const body = await encryptPush(subscription, payload);
   const response = await fetch(subscription.endpoint, {
@@ -90,15 +91,8 @@ async function sendOne(
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
-  const expectedSecret = env("PUSH_DISPATCH_SECRET");
   const suppliedSecret = request.headers.get("x-komya-push-secret") || "";
-  if (!safeEqual(suppliedSecret, expectedSecret)) return new Response("Unauthorized", { status: 401 });
-
-  const publicKey = env("VAPID_PUBLIC_KEY");
-  const privateKey = env("VAPID_PRIVATE_KEY");
-  if (!publicKey || !privateKey) {
-    return Response.json({ error: "Push service is not configured" }, { status: 503 });
-  }
+  if (!suppliedSecret) return new Response("Unauthorized", { status: 401 });
 
   try {
     const body = await request.json();
@@ -106,10 +100,22 @@ Deno.serve(async (request: Request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(notificationId)) {
       return Response.json({ error: "Invalid notification id" }, { status: 400 });
     }
+    // Both RPCs verify the shared secret against Supabase Vault. The Edge
+    // Function therefore needs no duplicated dispatch secret or VAPID private
+    // key in its environment.
     const delivery = await supabaseRpc("komya_get_push_delivery", {
       p_notification_id: notificationId,
-      p_secret: expectedSecret,
+      p_secret: suppliedSecret,
     });
+    const vapid = await supabaseRpc("komya_get_push_vapid_config", {
+      p_secret: suppliedSecret,
+    });
+    const publicKey = String(vapid?.public_key || "");
+    const privateKey = String(vapid?.private_key || "");
+    const subject = String(vapid?.subject || "https://komya.netlify.app");
+    if (!publicKey || !privateKey) {
+      return Response.json({ error: "Push service is not configured" }, { status: 503 });
+    }
     const notification = delivery?.notification;
     if (!notification) return Response.json({ error: "Notification not found" }, { status: 404 });
     const subscriptions = Array.isArray(delivery.subscriptions) ? delivery.subscriptions : [];
@@ -127,12 +133,12 @@ Deno.serve(async (request: Request) => {
     let failed = 0;
     await Promise.all(subscriptions.map(async (subscription: any) => {
       try {
-        const result = await sendOne(subscription, payload, publicKey, privateKey);
+        const result = await sendOne(subscription, payload, publicKey, privateKey, subject);
         if (result === "expired") {
           expired += 1;
           await supabaseRpc("komya_delete_expired_push_subscription", {
             p_subscription_id: subscription.id,
-            p_secret: expectedSecret,
+            p_secret: suppliedSecret,
           });
         } else sent += 1;
       } catch (error) {
