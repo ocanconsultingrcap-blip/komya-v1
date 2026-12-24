@@ -134,7 +134,8 @@ function Thread({ conv, userId, onBack, onChanged, onRead }: { conv: Conv; userI
 }
 
 export default function Messages({ userId, onRead, initialConversation, onClearInitialConversation }: { userId: string; onRead: () => void; initialConversation?: string | null; onClearInitialConversation?: () => void }) {
-  const [convs, setConvs] = useState<Conv[]>([]);\n  const [loaded, setLoaded] = useState(false);
+  const [convs, setConvs] = useState<Conv[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<Conv | null>(null);
   const [search, setSearch] = useState('');
   const [reason, setReason] = useState(INTRO_CTXS[0]);
@@ -163,7 +164,13 @@ export default function Messages({ userId, onRead, initialConversation, onClearI
       };
     }));
   }, [userId]);
-  useEffect(() => { void load(); }, [load]);\n  useEffect(() => {\n    if (!initialConversation || !loaded) return;\n    const target = convs.find(c => c.id === initialConversation);\n    if (target) setOpen(target);\n    else setError('Cette conversation est introuvable ou n’est plus accessible.');\n  }, [initialConversation, convs, loaded]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!initialConversation || !loaded) return;
+    const target = convs.find(c => c.id === initialConversation);
+    if (target) setOpen(target);
+    else setError('Cette conversation est introuvable ou n’est plus accessible.');
+  }, [initialConversation, convs, loaded]);
 
   async function find() {
     const term = search.trim().replace(/[%_]/g, '');
