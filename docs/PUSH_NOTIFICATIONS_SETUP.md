@@ -2,58 +2,58 @@
 
 ## Notifications Push
 
-KOMYA utilise Web Push avec son Service Worker PWA. Une insertion dans `public.notifications` déclenche un envoi asynchrone par la fonction Netlify `push-dispatch`. Le clic ouvre directement la destination : publication, commentaire, ressource, conversation, réseau ou profil.
+KOMYA utilise Web Push avec son Service Worker PWA. Une insertion dans `public.notifications` déclenche un envoi asynchrone via le trigger Supabase et la fonction Netlify `push-dispatch`. Le clic ouvre directement la destination : publication, commentaire, ressource, conversation, réseau ou profil.
 
-Les notifications Push sont préparées mais ne sont pas actives en production jusqu'à la configuration des clés VAPID et des deux secrets Vault, puis une publication explicitement autorisée. Chaque appareil nécessite un consentement explicite ; les abonnements sont liés au compte et protégés par RLS.
+Le code, le schéma d'abonnement, les RPC protégées par secret partagé, le trigger et le Service Worker sont présents. La compilation et les tests automatisés de la branche de consolidation passent.
 
-## Configuration différée après autorisation
+Les notifications Push ne sont pas encore actives en production : aucun abonnement n'est enregistré, les variables VAPID et le secret de dispatch sont absents de Netlify, et les deux secrets Vault ne sont pas configurés. Chaque appareil nécessite un consentement explicite ; les abonnements sont liés au compte et protégés par RLS.
 
-Générer les clés avec `node scripts/generate-vapid-keys.mjs`.
+## Configuration différée après autorisation de publication
+
+Générer les clés avec `node scripts/generate-vapid-keys.mjs`. Ne jamais versionner les clés privées ni les secrets.
 
 Netlify — scope **Functions** :
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` (secret serveur, requis uniquement lorsque le bucket `post-media` sera rendu privé par 0029 ; jamais exposé au navigateur)
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
 - `VAPID_PUBLIC_KEY`
 - `VAPID_PRIVATE_KEY` (secret)
 - `VAPID_SUBJECT`
 - `PUSH_DISPATCH_SECRET` (secret)
+- `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` sont déjà configurées et accessibles aux Functions.
 
 Netlify — scope **Builds** :
 - `VITE_VAPID_PUBLIC_KEY` (clé publique uniquement)
 
-Supabase Vault, après publication autorisée de la fonction :
-- `komya_push_dispatch_url` : URL de `/.netlify/functions/push-dispatch`
+Supabase Vault :
+- `komya_push_dispatch_url` : URL `https://komya.netlify.app/.netlify/functions/push-dispatch`
 - `komya_push_dispatch_secret` : même valeur que `PUSH_DISPATCH_SECRET`.
 
-Aucune clé ni aucun secret n'est versionné. La clé Service Role n'est utilisée que côté serveur.
+Les variables Netlify doivent être ajoutées puis prises en compte par une publication autorisée. Lors de l'audit, l'API Netlify a refusé la modification des variables avec une réponse 403 ; seules les deux variables publiques Supabase sont actuellement présentes. Aucun secret Vault n'est actuellement enregistré.
 
 ## Aperçus sociaux
 
 - `komya_public_resource_preview` ne renvoie que le titre et le résumé d'une ressource publiée, non suspendue et non expirée.
 - `komya_public_post_preview` n'expose que les interviews publiques et les publications des réseaux publics.
-- Les autres publications et les réseaux privés reçoivent des métadonnées génériques.
-- Les aperçus de posts utilisent une URL publique de `post-media` tant que le bucket reste public ; après la migration 0029, ils passent à une URL signée de sept jours côté Netlify, uniquement après autorisation de la RPC publique.
-- Les médias ouverts dans l'application sont demandés par URLs signées après vérification RLS.
-- Les ressources n'ont actuellement aucune image de couverture renseignée ; l'icône KOMYA sert d'image de repli.
+- Les publications ordinaires privées et les réseaux privés reçoivent des métadonnées génériques.
+- Les aperçus de publications utilisent l'URL publique de `post-media` tant que le bucket reste public. Après migration 0029, la fonction Netlify utilise une URL signée côté serveur.
+- Les médias affichés dans l'application sont lus via des URLs signées après vérification des droits.
+- Les ressources n'ont actuellement pas d'image de couverture ; l'icône KOMYA sert d'image de repli.
 - `/sitemap.xml` est alimenté par la RPC publique.
 
 ## Migrations Storage 0027–0029
 
 - **0027 — appliquée en production** : retrait des anciennes politiques permissives de `resource-files`, suppression des lectures générales sur les buckets privés vides `offer-media` et `resource-media`, suppression de l'ancien droit d'insertion non conditionné par `komya_active()` sur `post-media`.
-- **0028 — prête à appliquer** : complète `komya_can_read_post_media` pour `posts.image_path` et `post_attachments`, et inclut la première image jointe dans l'aperçu public. Elle ne modifie pas la visibilité du bucket.
-- **0029 — préparée dans GitHub, non appliquée** : rend `post-media` privé. À appliquer uniquement après le déploiement autorisé du code React et Netlify qui utilisent les URLs signées. Aucun objet n'est supprimé ou déplacé.
+- **0028 — appliquée en production** : complète `komya_can_read_post_media` pour `posts.image_path` et `post_attachments`, et inclut la première image jointe dans l'aperçu public. Elle ne modifie pas la visibilité du bucket.
+- **0029 — présente dans GitHub, non appliquée en production** : rend `post-media` privé. La base confirme actuellement `storage.buckets.public = true` pour ce bucket. À appliquer uniquement après publication autorisée du client et des fonctions Netlify utilisant les URLs signées. Aucun objet n'est supprimé ou déplacé.
 
-L'audit a trouvé 32 objets `post-media` : deux liés à des publications supprimées, 23 liés à des posts du fil public et sept sans post ou pièce jointe active. La migration 0029 empêchera leur accès public direct, tout en conservant l'accès propriétaire et celui des publications visibles.
+L'audit antérieur a trouvé 32 objets `post-media` : deux liés à des publications supprimées, 23 liés à des posts du fil public et sept sans post ou pièce jointe active.
 
 ## Sécurité Supabase observée
 
-- Les 41 tables publiques ont RLS activée.
-- Zéro fonction `SECURITY DEFINER` publique n'est dépourvue de `search_path`.
-- Le contrôle signale encore cinq fonctions `SECURITY DEFINER` accessibles à anon (deux RPC Push protégées par secret partagé, trois previews/sitemap publics) et 68 accessibles aux membres connectés. Elles doivent être examinées individuellement ; aucune révocation globale n'est faite.
+- Les tables publiques ont RLS activée.
+- Les fonctions Push internes sont protégées par un secret partagé conservé dans Vault et leurs privilèges ont été restreints à la suite des migrations de durcissement.
+- Les trois RPC publiques d'aperçu/sitemap sont des fonctions `SECURITY DEFINER` volontairement exposées en lecture, avec `search_path` vide et une sélection de contenus explicitement publics.
+- Le contrôle Supabase signale encore cinq fonctions `SECURITY DEFINER` accessibles à anon (les deux RPC Push protégées par secret partagé et les trois RPC publiques d'aperçu/sitemap) et 68 accessibles aux membres connectés. Elles doivent être examinées individuellement ; aucune révocation globale n'est faite.
 - La protection contre les mots de passe compromis est désactivée ; 38 clés étrangères sont signalées sans index dédié et huit index comme inutilisés. Ces points ne sont pas déclarés corrigés.
 
-## Vérifications et limites
+## Règles
 
-Aucun déploiement Netlify, y compris Deploy Preview ; aucune fusion ; aucun paramètre ou secret Netlify modifié. Le Push reste inactif : les clés VAPID et les secrets Vault ne sont pas configurés, et le nombre d'abonnements enregistrés est zéro. Les tests sur téléphone et les vérifications WhatsApp, Facebook, Messenger, Telegram et LinkedIn nécessitent une version publiée autorisée.
+Aucun déploiement Netlify, Deploy Preview inclus, aucune fusion et aucune migration supplémentaire sans autorisation explicite. Les tests sur téléphone et les vérifications WhatsApp, Facebook, Messenger, Telegram et LinkedIn nécessitent une version publiée autorisée.
