@@ -91,14 +91,13 @@ export default async (request) => {
 
   let html = await htmlResponse.text();
   let item = null;
+  const isPost = kind === 'post' || kind === 'network-post';
+  const isNetworkPost = kind === 'network-post';
   if (validId) {
     try {
       item = isPost ? await loadPublicPost(id, isNetworkPost) : await loadPublishedResource(id);
     } catch (error) { console.error('Share preview metadata error:', error); }
   }
-
-  const isPost = kind === 'post' || kind === 'network-post';
-  const isNetworkPost = kind === 'network-post';
   const title = isPost
     ? (item ? (item.category === 'Interview' ? `Interview de ${item.author_name || 'membre KOMYA'}` : `${item.category || 'Publication'} | KOMYA`) : SITE_NAME)
     : (item?.title ? `${item.title} | KOMYA` : SITE_NAME);
