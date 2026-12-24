@@ -29,7 +29,7 @@ function publicPostImageUrl(path) {
 
 async function signedPostImageUrl(path) {
   const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
-  const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceRoleKey = env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
   // Tant que post-media est encore public, utiliser son URL publique. Après
   // migration 0029, la clé serveur permet de produire une URL signée.
   if (!serviceRoleKey) return publicPostImageUrl(path);
@@ -41,7 +41,6 @@ async function signedPostImageUrl(path) {
     method: 'POST',
     headers: {
       apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
@@ -61,7 +60,7 @@ async function fetchRow(table, id, select, filters, key, url) {
   endpoint.searchParams.set('limit', '1');
   for (const [name, value] of Object.entries(filters)) endpoint.searchParams.set(name, value);
   const response = await fetch(endpoint, {
-    headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    headers: { apikey: key, Accept: 'application/json' },
   });
   if (!response.ok) throw new Error(`Supabase ${table} metadata request failed: ${response.status}`);
   const rows = await response.json();
@@ -76,7 +75,6 @@ async function loadPublishedResource(id) {
     method: 'POST',
     headers: {
       apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
@@ -95,7 +93,6 @@ async function loadPublicPost(id, networkPost = false) {
     method: 'POST',
     headers: {
       apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
