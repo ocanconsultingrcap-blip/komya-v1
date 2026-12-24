@@ -10,7 +10,7 @@ const BASE_HTML = `<!doctype html><html><head>
 <meta property="og:title" content="KOMYA">
 <meta property="og:description" content="Connecter">
 <meta property="og:image" content="${DEFAULT_IMAGE}">
-<meta property="og:url" content="https://komya.netlify.app/">
+<meta property="og:url" content="https://komya.example/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="KOMYA">
