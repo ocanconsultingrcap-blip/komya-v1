@@ -8,7 +8,7 @@ import type { Post } from './PostCard';
 
 const PAGE = 20;
 
-export default function Feed({ userId, staff = false, onGo, initialPost }: { userId: string; staff?: boolean; onGo?: (tab: 'publier' | 'challenges' | 'resources') => void; initialPost?: string | null }) {
+export default function Feed({ userId, staff = false, onGo, initialPost, onClearInitialPost }: { userId: string; staff?: boolean; onGo?: (tab: 'publier' | 'challenges' | 'resources') => void; initialPost?: string | null; onClearInitialPost?: () => void }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -60,7 +60,7 @@ export default function Feed({ userId, staff = false, onGo, initialPost }: { use
       </div>
       <Lives userId={userId} />
       {error && <p className="error" role="alert">{error}</p>}
-      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
+      {initialPost && <button className="secondary" onClick={() => onClearInitialPost?.()}>← Retour à l’accueil</button>}\n      {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} onDelete={id => void remove(id)} />)}
       {!loading && posts.length === 0 && !error && <p>Aucune publication pour le moment. Appuie sur ➕ Publier pour lancer la conversation.</p>}
       {loading && <p>Chargement…</p>}
       {more && !loading && posts.length > 0 && <button className="secondary" onClick={() => void load(posts.length)}>Voir plus</button>}
