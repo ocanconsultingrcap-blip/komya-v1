@@ -31,7 +31,7 @@ Les variables Netlify doivent être ajoutées puis prises en compte par une publ
 ## Aperçus sociaux
 
 - `komya_public_resource_preview` ne renvoie que le titre et le résumé d'une ressource publiée, non suspendue et non expirée.
-- `komya_public_post_preview` n'expose que les interviews publiques et les publications des réseaux publics.
+- `komya_public_post_preview` expose les interviews, les publications des réseaux publics et les publications ordinaires dont l'auteur a explicitement activé l'aperçu public au moment du partage. L'auteur peut ensuite désactiver cet aperçu.
 - Les publications ordinaires privées et les réseaux privés reçoivent des métadonnées génériques.
 - Les aperçus de publications utilisent l'URL publique de `post-media` tant que le bucket reste public. Après migration 0029, la fonction Netlify utilise une URL signée côté serveur.
 - Les médias affichés dans l'application sont lus via des URLs signées après vérification des droits.
