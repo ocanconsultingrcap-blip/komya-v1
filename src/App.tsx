@@ -40,13 +40,23 @@ function postIdFromLocation(): string | null {
 function conversationIdFromLocation(): string | null {
   return new URLSearchParams(window.location.search).get('conversation');
 }
+function networkIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/(?:group|network)\/([^/]+)\/?$/);
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return null; }
+}
+function profileIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/profile\/([^/]+)\/?$/);
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return null; }
+}
 const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : conversationIdFromLocation() ? 'messages' : 'home');
+  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : conversationIdFromLocation() ? 'messages' : networkIdFromLocation() || profileIdFromLocation() ? 'network' : 'home');
   const [roles, setRoles] = useState<string[]>([]);
   const [unread, setUnread] = useState(0);
   const [resourceId, setResourceId] = useState<string | null>(() => resourceIdFromLocation());
@@ -54,6 +64,8 @@ export default function App() {
   const [resourcesVisited, setResourcesVisited] = useState(false);
   const [targetPostId, setTargetPostId] = useState<string | null>(() => postIdFromLocation());
   const [targetConversationId, setTargetConversationId] = useState<string | null>(() => conversationIdFromLocation());
+  const [targetNetworkId, setTargetNetworkId] = useState<string | null>(() => networkIdFromLocation());
+  const [targetProfileId, setTargetProfileId] = useState<string | null>(() => profileIdFromLocation());
   const uid = session?.user.id;
 
   useEffect(() => {
@@ -108,11 +120,16 @@ export default function App() {
       return;
     }
     if (type === 'conversation') {
-      setTargetPostId(null);
-      setTargetConversationId(id);
-      setTab('messages');
-      window.history.pushState({}, '', `/?conversation=${encodeURIComponent(id)}`);
-      return;
+      setTargetPostId(null); setTargetConversationId(id); setTab('messages');
+      window.history.pushState({}, '', `/?conversation=${encodeURIComponent(id)}`); return;
+    }
+    if (type === 'group' || type === 'network') {
+      setTargetNetworkId(id); setTargetProfileId(null); setTab('network');
+      window.history.pushState({}, '', `/group/${encodeURIComponent(id)}`); return;
+    }
+    if (type === 'profile') {
+      setTargetProfileId(id); setTargetNetworkId(null); setTab('network');
+      window.history.pushState({}, '', `/profile/${encodeURIComponent(id)}`); return;
     }
   }, [openResource]);
 
@@ -121,11 +138,13 @@ export default function App() {
       const id = resourceIdFromLocation();
       const postId = postIdFromLocation();
       const conversationId = conversationIdFromLocation();
-      setResourceId(id);
-      setTargetPostId(postId);
-      setTargetConversationId(conversationId);
+      const networkId = networkIdFromLocation();
+      const profileId = profileIdFromLocation();
+      setResourceId(id); setTargetPostId(postId); setTargetConversationId(conversationId);
+      setTargetNetworkId(networkId); setTargetProfileId(profileId);
       if (id) setTab('resources');
       else if (conversationId) setTab('messages');
+      else if (networkId || profileId) setTab('network');
       else setTab('home');
     };
     window.addEventListener('popstate', handlePopState);
@@ -177,7 +196,7 @@ export default function App() {
             <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => { setTargetPostId(null); if (window.location.pathname.startsWith('/post/') || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
           </>
         )}
-        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
+        {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} initialNetworkId={targetNetworkId} initialProfileId={targetProfileId} onClearDeepLink={() => { setTargetNetworkId(null); setTargetProfileId(null); if (/^\/(group|network|profile)\//.test(window.location.pathname)) window.history.replaceState({}, '', '/'); }} />}
         {tab === 'publier' && (
           <>
             <h2>Publier</h2>

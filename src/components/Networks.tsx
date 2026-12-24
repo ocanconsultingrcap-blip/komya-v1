@@ -9,11 +9,12 @@ export type Network = { id: string; name: string; description: string; visibilit
 type Membership = { network_id: string; role: string; status: string };
 type Invitation = { id: string; network_id: string; networks: { name: string } | null };
 
-export default function Networks({ userId }: { userId: string }) {
+export default function Networks({ userId, initialNetworkId = null, onClearDeepLink }: { userId: string; initialNetworkId?: string | null; onClearDeepLink?: () => void }) {
   const [nets, setNets] = useState<Network[]>([]);
   const [mine, setMine] = useState<Membership[]>([]);
   const [invites, setInvites] = useState<Invitation[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialNetworkId);
+  useEffect(() => { if (initialNetworkId) setOpenId(initialNetworkId); }, [initialNetworkId]);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [vis, setVis] = useState<'public' | 'private'>('public');
@@ -53,7 +54,7 @@ export default function Networks({ userId }: { userId: string }) {
   if (openId) {
     const n = nets.find(x => x.id === openId);
     if (n) return <NetworkView network={n} userId={userId} myRole={mine.find(m => m.network_id === n.id && m.status === 'active')?.role ?? null}
-      onBack={() => { setOpenId(null); void load(); }} />;
+      onBack={() => { setOpenId(null); onClearDeepLink?.(); void load(); }} />;
   }
 
   const shown = nets.filter(n => n.name.toLowerCase().includes(q.toLowerCase()));
@@ -89,8 +90,8 @@ export default function Networks({ userId }: { userId: string }) {
           <div className="card" key={n.id}>
             <b>{n.name}</b> <small>{n.visibility === 'private' ? 'PRIVÉ' : 'PUBLIC'}</small>
             <p>{n.description}</p>
-            {m?.status === 'active' && <button onClick={() => setOpenId(n.id)}>Ouvrir</button>}
-            {m?.status !== 'active' && n.visibility === 'public' && <button className="secondary" onClick={() => setOpenId(n.id)}>Voir les publications</button>}
+            {m?.status === 'active' && <button onClick={() => { setOpenId(n.id); window.history.pushState({}, '', `/group/${encodeURIComponent(n.id)}`); }}>Ouvrir</button>}
+            {m?.status !== 'active' && n.visibility === 'public' && <button className="secondary" onClick={() => { setOpenId(n.id); window.history.pushState({}, '', `/group/${encodeURIComponent(n.id)}`); }}>Voir les publications</button>}
             {m?.status === 'pending' && <small>Demande en attente</small>}
             {(!m || m.status === 'left') &&
               <button onClick={() => void join(n)}>{n.visibility === 'public' ? 'Rejoindre' : 'Demander à rejoindre'}</button>}
