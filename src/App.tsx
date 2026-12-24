@@ -37,10 +37,6 @@ function postIdFromLocation(): string | null {
   return params.get('interview') || params.get('post');
 }
 
-function commentIdFromLocation(): string | null {
-  return new URLSearchParams(window.location.search).get('comment');
-}
-
 function conversationIdFromLocation(): string | null {
   return new URLSearchParams(window.location.search).get('conversation');
 }
@@ -67,7 +63,6 @@ export default function App() {
   const [startOn, setStartOn] = useState<'provider' | null>(null);
   const [resourcesVisited, setResourcesVisited] = useState(false);
   const [targetPostId, setTargetPostId] = useState<string | null>(() => postIdFromLocation());
-  const [targetCommentId, setTargetCommentId] = useState<string | null>(() => commentIdFromLocation());
   const [targetConversationId, setTargetConversationId] = useState<string | null>(() => conversationIdFromLocation());
   const [targetNetworkId, setTargetNetworkId] = useState<string | null>(() => networkIdFromLocation());
   const [targetProfileId, setTargetProfileId] = useState<string | null>(() => profileIdFromLocation());
@@ -111,17 +106,7 @@ export default function App() {
     window.history.pushState({}, '', `/resource/${encodeURIComponent(id)}`);
   }, []);
   const navigateNotification = useCallback((type: string, id: string) => {
-    if (type === 'comment') {
-      void supabase.from('comments').select('post_id').eq('id', id).maybeSingle().then(({ data, error }) => {
-        if (error || !data?.post_id) return;
-        setTargetConversationId(null); setTargetNetworkId(null); setTargetProfileId(null);
-        setTargetPostId(data.post_id); setTargetCommentId(id); setTab('home');
-        window.history.pushState({}, '', `/post/${encodeURIComponent(data.post_id)}?comment=${encodeURIComponent(id)}`);
-      });
-      return;
-    }
     if (type === 'post') {
-      setTargetCommentId(null);
       setTargetConversationId(null);
       setTargetPostId(id);
       setTab('home');
@@ -153,11 +138,10 @@ export default function App() {
       const id = resourceIdFromLocation();
       const postId = postIdFromLocation();
       const conversationId = conversationIdFromLocation();
-      const commentId = commentIdFromLocation();
       const networkId = networkIdFromLocation();
       const profileId = profileIdFromLocation();
       setResourceId(id); setTargetPostId(postId); setTargetConversationId(conversationId);
-      setTargetNetworkId(networkId); setTargetProfileId(profileId); setTargetCommentId(commentId);
+      setTargetNetworkId(networkId); setTargetProfileId(profileId);
       if (id) setTab('resources');
       else if (conversationId) setTab('messages');
       else if (networkId || profileId) setTab('network');
@@ -209,7 +193,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} initialPost={targetPostId} initialCommentId={targetCommentId} onClearInitialPost={() => { setTargetPostId(null); setTargetCommentId(null); if (/^\/(post|network-post)\//.test(window.location.pathname) || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => { setTargetPostId(null); if (/^\/(post|network-post)\//.test(window.location.pathname) || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
           </>
         )}
         {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} initialNetworkId={targetNetworkId} initialProfileId={targetProfileId} onClearDeepLink={() => { setTargetNetworkId(null); setTargetProfileId(null); if (/^\/(group|network|profile)\//.test(window.location.pathname)) window.history.replaceState({}, '', '/'); }} />}

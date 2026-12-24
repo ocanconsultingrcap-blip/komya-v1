@@ -21,6 +21,11 @@
     X-Frame-Options = "DENY"
 
 [[redirects]]
+  from = "/sitemap.xml"
+  to = "/.netlify/functions/sitemap"
+  status = 200
+
+[[redirects]]
   from = "/resource/*"
   to = "/.netlify/functions/resource-preview?id=:splat&kind=resource"
   status = 200

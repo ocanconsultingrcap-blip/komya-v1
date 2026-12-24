@@ -20,7 +20,7 @@ const REACTIONS: [string, string, string][] = [
 const QUICK_EMOJIS = ['👍', '👎', '❤️', '😂', '🙏', '🔥', '💡'];
 const MAX_LENGTH = 250;
 
-export default function PostCard({ post, userId, onDelete, canModerate = false, initialCommentId = null }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean; initialCommentId?: string | null }) {
+export default function PostCard({ post, userId, onDelete, canModerate = false }: { post: Post; userId: string; onDelete: (id: string) => void; canModerate?: boolean }) {
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [commentsCount, setCommentsCount] = useState(0);
@@ -31,15 +31,6 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
   const [pinned, setPinned] = useState(!!post.pinned);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (initialCommentId) void loadComments();
-  }, [initialCommentId, post.id]);
-
-  useEffect(() => {
-    if (!initialCommentId || !comments) return;
-    document.getElementById(`komya-comment-${initialCommentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [comments, initialCommentId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -176,7 +167,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
           {parents.length === 0 && <small>Aucun commentaire.</small>}
           
           {parents.map(parent => (
-            <div key={parent.id} id={`komya-comment-${parent.id}`} style={{ marginBottom: 16 }}>
+            <div key={parent.id} style={{ marginBottom: 16 }}>
               {/* Commentaire principal */}
               <p style={{ margin: 0 }}>
                 <b>{parent.profiles?.display_name ?? 'Membre KOMYA'}</b> : {parent.body}
@@ -190,7 +181,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
               {/* Réponses imbriquées */}
               <div style={{ marginLeft: 24, marginTop: 8, borderLeft: '2px solid #eee', paddingLeft: 12 }}>
                 {getReplies(parent.id).map(reply => (
-                  <div key={reply.id} id={`komya-comment-${reply.id}`} style={{ marginBottom: 8 }}>
+                  <div key={reply.id} style={{ marginBottom: 8 }}>
                     <p style={{ margin: 0 }}>
                       <b>{reply.profiles?.display_name ?? 'Membre'}</b> : {reply.body}
                     </p>
