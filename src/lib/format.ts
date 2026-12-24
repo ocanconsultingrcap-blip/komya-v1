@@ -2,7 +2,6 @@ export const POST_CATS = [
   'Questions et entraide',
   'Expériences entrepreneuriales',
   'Réussites et difficultés',
-  'Opportunités',
   'Opportunités et partenariats',
   'Conseils et pratiques',
   'Présentation d\'activité',

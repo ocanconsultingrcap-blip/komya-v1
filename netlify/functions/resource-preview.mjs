@@ -1,6 +1,6 @@
 const SITE_NAME = 'KOMYA - Le réseau des entrepreneurs qui avancent.';
 const DEFAULT_DESCRIPTION = 'Connecter · Partager · Développer';
-const DEFAULT_IMAGE = 'https://komya.netlify.app/icon-512.png';
+const DEFAULT_IMAGE = 'https://komya.netlify.app/icons/icon-512.png';
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, (char) => ({
