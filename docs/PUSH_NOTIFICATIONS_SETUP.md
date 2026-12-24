@@ -52,12 +52,18 @@ Aucune de ces étapes d'activation n'est exécutée pendant la préparation.
 - Les ressources n'ont actuellement pas d'image de couverture ; l'icône KOMYA sert d'image de repli.
 - `/sitemap.xml` est alimenté par la RPC publique.
 
+## Accès public du nouveau projet Netlify
+
+Le projet Netlify `komya` est actuellement protégé par une connexion d'équipe/SSO pour **tous les déploiements**. Tant que cette règle reste active, les visiteurs qui ne font pas partie de l'équipe ne pourront pas ouvrir l'application. Les robots de WhatsApp, Facebook, LinkedIn et autres services de prévisualisation ne pourront pas non plus atteindre les fonctions Netlify qui génèrent les balises Open Graph.
+
+C'est un **blocage de mise en ligne publique**, distinct des notifications push. Il faudra une décision explicite sur la politique d'accès avant publication. Aucun réglage n'a été modifié.
+
 ## Migrations restant à traiter avant publication
 
 Les migrations de sécurité et de partage jusqu'à `0028` sont enregistrées dans l'historique Supabase.
 
-- **0029 — non appliquée** : ajoute le partage public facultatif des publications ordinaires. Le bouton de partage public et l'aperçu correspondant sont déjà préparés dans le code, mais ils ne peuvent fonctionner ensemble qu'après application de la migration.
-- **0030 — non appliquée** : rend le bucket `post-media` privé. Ne pas l'appliquer tant que le code de génération d'URL signées, les secrets serveur et les tests de médias privés ne sont pas prêts.
+- **0029 — non appliquée** : ajoute le partage public facultatif des publications ordinaires. Le bouton de partage public et l'aperçu correspondant sont déjà préparés dans le code, mais ils ne peuvent fonctionner ensemble qu'après application de la migration. À appliquer avant la publication du client.
+- **0030 — non appliquée** : rend le bucket `post-media` privé. À appliquer seulement après publication du client et configuration de `SUPABASE_SECRET_KEY` dans le scope Functions de Netlify, puis vérification des aperçus signés. Ne pas l'appliquer avant.
 - Le bucket `post-media` est encore public dans la base vérifiée. Aucun objet n'a été déplacé ou supprimé.
 
 ## Sécurité et qualité à revoir
