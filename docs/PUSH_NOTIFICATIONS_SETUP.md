@@ -49,7 +49,7 @@ L'audit antérieur a trouvé 32 objets `post-media` : deux liés à des publicat
 ## Sécurité Supabase observée
 
 - Les tables publiques ont RLS activée.
-- Les fonctions Push internes sont protégées par un secret partagé conservé dans Vault et leurs privilèges ont été restreints à la suite des migrations de durcissement.
+- Les fonctions Push internes exigent un secret partagé lu dans Vault et leurs privilèges ont été restreints à la suite des migrations de durcissement. Les deux entrées Vault sont actuellement absentes : la protection est prête dans le code SQL, mais l'envoi Push reste inactif jusqu'à leur configuration.
 - Les trois RPC publiques d'aperçu/sitemap sont des fonctions `SECURITY DEFINER` volontairement exposées en lecture, avec `search_path` vide et une sélection de contenus explicitement publics.
 - Le contrôle Supabase signale encore cinq fonctions `SECURITY DEFINER` accessibles à anon (les deux RPC Push protégées par secret partagé et les trois RPC publiques d'aperçu/sitemap) et 68 accessibles aux membres connectés. Elles doivent être examinées individuellement ; aucune révocation globale n'est faite.
 - La protection contre les mots de passe compromis est désactivée ; 38 clés étrangères sont signalées sans index dédié et huit index comme inutilisés. Ces points ne sont pas déclarés corrigés.
