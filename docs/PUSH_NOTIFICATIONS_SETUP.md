@@ -33,14 +33,14 @@ Les variables Netlify doivent être ajoutées puis prises en compte par une publ
 - `komya_public_resource_preview` ne renvoie que le titre et le résumé d'une ressource publiée, non suspendue et non expirée.
 - `komya_public_post_preview` expose les interviews, les publications des réseaux publics et les publications ordinaires dont l'auteur a explicitement activé l'aperçu public au moment du partage. L'auteur peut ensuite désactiver cet aperçu.
 - Les publications ordinaires privées et les réseaux privés reçoivent des métadonnées génériques.
-- Les aperçus de publications utilisent l'URL publique de `post-media` tant que le bucket reste public. Après migration 0029, la fonction Netlify utilise une URL signée côté serveur.
+- Les aperçus de publications utilisent l'URL publique de `post-media` tant que le bucket reste public. Après migration 0030, la fonction Netlify utilise une URL signée côté serveur.
 - Les médias affichés dans l'application sont lus via des URLs signées après vérification des droits.
 - Les ressources n'ont actuellement pas d'image de couverture ; l'icône KOMYA sert d'image de repli.
 - `/sitemap.xml` est alimenté par la RPC publique.
 
 ## Migration de partage public des publications
 
-- **0030 — préparée dans GitHub, non appliquée en production** : ajoute le choix de rendre une publication ordinaire partageable publiquement, une RPC limitée à son auteur et l'ajout de ces publications au sitemap. Les interviews restent publiques et les réseaux privés ne sont jamais rendus publics par cette option.
+- **0029 — préparée dans GitHub, non appliquée en production** : ajoute le choix de rendre une publication ordinaire partageable publiquement, une RPC limitée à son auteur et l'ajout de ces publications au sitemap. Les interviews restent publiques et les réseaux privés ne sont jamais rendus publics par cette option.
 
 ## Migrations Storage 0027–0030
 

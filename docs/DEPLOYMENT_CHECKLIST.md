@@ -50,7 +50,7 @@ Ne pas appliquer 0030 tant que la version publiée ne sait pas lire les médias 
 
 ## Validation fonctionnelle externe
 
-- [ ] Vérifier les aperçus réels WhatsApp, Facebook, Messenger, Telegram et LinkedIn, notamment pour une publication ordinaire explicitement rendue partageable par son auteur (migration 0030).
+- [ ] Vérifier les aperçus réels WhatsApp, Facebook, Messenger, Telegram et LinkedIn, notamment pour une publication ordinaire explicitement rendue partageable par son auteur (migration 0029).
 - [ ] Vérifier le sitemap et les balises Open Graph/Twitter avec les URL de production.
 - [ ] Effectuer les tests de parcours sur téléphone : inscription, connexion, fil, publication, réseaux, ressources, messages, notifications et administration.
 - [ ] Tester les règles RLS avec plusieurs comptes, dont un utilisateur extérieur à un réseau privé.

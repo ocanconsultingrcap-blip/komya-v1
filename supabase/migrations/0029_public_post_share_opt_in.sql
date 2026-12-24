@@ -1,4 +1,4 @@
--- 0030 : permettre à l'auteur d'ouvrir explicitement l'aperçu public
+-- 0029 : permettre à l'auteur d'ouvrir explicitement l'aperçu public
 -- d'une publication ordinaire, sans exposer les autres publications.
 -- À appliquer uniquement après validation de la branche et avant son déploiement.
 
@@ -18,9 +18,21 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_share_public boolean;
 begin
   if auth.uid() is null then
     return false;
+  end if;
+
+  if p_enabled is null then
+    select p.share_public into v_share_public
+    from public.posts p
+    where p.id = p_post_id
+      and p.author_id = auth.uid()
+      and p.network_id is null
+      and p.deleted_at is null;
+    return coalesce(v_share_public, false);
   end if;
 
   update public.posts
