@@ -59,7 +59,7 @@ async function createVapidToken(endpoint, publicKeyText, privateKeyText) {
   const claims = base64url(JSON.stringify({
     aud: new URL(endpoint).origin,
     exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60,
-    sub: env('VAPID_SUBJECT') || env('URL') || 'https://komya-1.netlify.app',
+    sub: env('VAPID_SUBJECT') || env('URL') || 'https://komya.netlify.app',
   }));
   const unsigned = `${header}.${claims}`;
   const signature = await subtle.sign({

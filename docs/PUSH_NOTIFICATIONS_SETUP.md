@@ -23,7 +23,7 @@ Netlify — scope **Builds** :
 - `VITE_VAPID_PUBLIC_KEY` (clé publique uniquement)
 
 Supabase Vault :
-- `komya_push_dispatch_url` : URL `https://komya-1.netlify.app/.netlify/functions/push-dispatch`
+- `komya_push_dispatch_url` : URL `https://komya.netlify.app/.netlify/functions/push-dispatch`
 - `komya_push_dispatch_secret` : même valeur que `PUSH_DISPATCH_SECRET`.
 
 Les variables Netlify doivent être ajoutées puis prises en compte par une publication autorisée. Lors de l'audit, l'API Netlify a refusé la modification des variables avec une réponse 403 ; seules les deux variables publiques Supabase sont actuellement présentes. Aucun secret Vault n'est actuellement enregistré.
