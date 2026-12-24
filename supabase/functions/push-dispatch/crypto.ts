@@ -34,7 +34,7 @@ async function hkdf(
   salt: Uint8Array,
   info: Uint8Array,
   length: number,
-): Promise<ArrayBuffer> {
+): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey("raw", asBufferSource(ikm), "HKDF", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({
     name: "HKDF",
@@ -86,7 +86,7 @@ export async function createVapidToken(
 export async function encryptPush(
   subscription: { p256dh: string; auth: string },
   payload: Record<string, unknown>,
-): Promise<Uint8Array> {
+): Promise<ArrayBuffer> {
   const userPublic = fromB64url(subscription.p256dh);
   const authSecret = fromB64url(subscription.auth);
   if (userPublic.length !== 65 || userPublic[0] !== 4 || authSecret.length < 16) {
