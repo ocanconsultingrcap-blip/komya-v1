@@ -56,7 +56,11 @@ security definer
 set search_path = ''
 as $$
   select
-    p.body,
+    case
+      when p.category = 'Interview' or p_network_post then p.body
+      when length(p.body) > 220 then left(p.body, 217) || '...'
+      else p.body
+    end,
     p.category,
     pr.display_name,
     n.name,
