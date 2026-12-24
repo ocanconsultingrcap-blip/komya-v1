@@ -152,7 +152,7 @@ export default function Messages({ userId, onRead, initialConversation, onClearI
       supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
       supabase.from('conversation_members').select('conversation_id,user_id,profiles(display_name)').in('conversation_id', ids).neq('user_id', userId),
     ]);
-    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); return; }
+    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); setLoaded(true); return; }
     const meta = new Map((cs.data ?? []).map(c => [c.id as string, c]));
     setConvs((others.data ?? []).map(o => {
       const c = meta.get(o.conversation_id as string);
@@ -163,6 +163,7 @@ export default function Messages({ userId, onRead, initialConversation, onClearI
         expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null,
       };
     }));
+    setLoaded(true);
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
