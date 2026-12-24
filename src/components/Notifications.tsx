@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/errors';
 
-type N = { id: string; title: string; body: string | null; kind: string; created_at: string; read_at: string | null; entity_type: string | null; entity_id: string | null };
+type N = { id: string; title: string; body: string | null; kind: string; created_at: string; read_at: string | null; actor_id: string | null; entity_type: string | null; entity_id: string | null };
 
 const PICTOS: Record<string, string> = {
   comment: '💬', reply: '💬', reaction: '👍', like: '👍',
@@ -150,7 +150,7 @@ export default function Notifications({ userId, onChange, onNavigate }: { userId
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from('notifications').select('id,title,body,kind,created_at,read_at,entity_type,entity_id')
+    const { data, error: err } = await supabase.from('notifications').select('id,title,body,kind,created_at,read_at,actor_id,entity_type,entity_id')
       .eq('user_id', userId).order('created_at', { ascending: false }).limit(50);
     if (err) setError(frError(err)); else setList((data ?? []) as N[]);
   }, [userId]);
@@ -166,6 +166,22 @@ export default function Notifications({ userId, onChange, onNavigate }: { userId
   async function openNotification(n: N) {
     if (!n.entity_type || !n.entity_id) { setError('Cette notification ne contient pas de destination.'); return; }
     if (!n.read_at) await markRead(n.id);
+
+    // Older comment alerts stored the post ID instead of the comment ID.
+    // Resolve only an unambiguous comment by the same author near notification time.
+    if (n.kind === 'comment' && n.entity_type === 'post' && n.actor_id) {
+      const createdAt = new Date(n.created_at).getTime();
+      const from = new Date(createdAt - 2 * 60 * 1000).toISOString();
+      const to = new Date(createdAt + 2 * 60 * 1000).toISOString();
+      const { data: matches } = await supabase.from('comments').select('id')
+        .eq('post_id', n.entity_id).eq('author_id', n.actor_id)
+        .gte('created_at', from).lte('created_at', to)
+        .is('deleted_at', null).limit(2);
+      if (matches?.length === 1) {
+        onNavigate('comment', matches[0].id);
+        return;
+      }
+    }
     onNavigate(n.entity_type, n.entity_id);
   }
 
