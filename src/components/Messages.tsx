@@ -133,7 +133,7 @@ function Thread({ conv, userId, onBack, onChanged, onRead }: { conv: Conv; userI
   );
 }
 
-export default function Messages({ userId, onRead }: { userId: string; onRead: () => void }) {
+export default function Messages({ userId, onRead, initialConversation, onClearInitialConversation }: { userId: string; onRead: () => void; initialConversation?: string | null; onClearInitialConversation?: () => void }) {
   const [convs, setConvs] = useState<Conv[]>([]);
   const [open, setOpen] = useState<Conv | null>(null);
   const [search, setSearch] = useState('');
@@ -163,7 +163,7 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
       };
     }));
   }, [userId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);\n  useEffect(() => {\n    if (!initialConversation || convs.length === 0) return;\n    const target = convs.find(c => c.id === initialConversation);\n    if (target) setOpen(target);\n    else setError('Cette conversation est introuvable ou n’est plus accessible.');\n  }, [initialConversation, convs]);
 
   async function find() {
     const term = search.trim().replace(/[%_]/g, '');
@@ -185,7 +185,7 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
     if (err) setError(frError(err)); else void load();
   }
 
-  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); onRead(); }} onChanged={() => void load()} onRead={onRead} />;
+  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); onRead(); onClearInitialConversation?.(); }} onChanged={() => void load()} onRead={onRead} />;
 
   const received = convs.filter(c => effective(c) === 'pending' && c.requesterId !== userId);
   const active = convs.filter(c => effective(c) === 'active');
