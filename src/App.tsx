@@ -30,7 +30,7 @@ export default function App() {
   const [unread, setUnread] = useState(0);
   const [resourceId, setResourceId] = useState<string | null>(null);
   const [startOn, setStartOn] = useState<'provider' | null>(null);
-  const [resourcesVisited, setResourcesVisited] = useState(false);
+  const [resourcesVisited, setResourcesVisited] = useState(false);\n  const [targetPostId, setTargetPostId] = useState<string | null>(null);\n  const [targetConversationId, setTargetConversationId] = useState<string | null>(null);
   const uid = session?.user.id;
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export default function App() {
   }, [uid, refreshUnread]);
 
   const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);\n  const navigateNotification = useCallback((type: string, id: string) => {\n    if (type === 'post') { setTargetPostId(id); setTab('home'); return; }\n    if (type === 'resource') { setResourceId(id); setTab('resources'); return; }\n    if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }\n  }, []);
 
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
@@ -95,7 +95,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => setTargetPostId(null)} onGo={(t) => setTab(t)} />
           </>
         )}
         {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
@@ -108,8 +108,8 @@ export default function App() {
         )}
         {tab === 'challenges' && <Challenges userId={uid} />}
         {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
+        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} initialConversation={targetConversationId} onClearInitialConversation={() => setTargetConversationId(null)} />}
+        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} onNavigate={navigateNotification} />}
         {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
         {tab === 'legal' && <Legal />}
         {tab === 'profile' && (
