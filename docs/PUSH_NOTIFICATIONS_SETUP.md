@@ -32,8 +32,13 @@ Cette architecture ne nécessite pas d'ouvrir le site Netlify au public et n'uti
 4. Créer dans Vault :
    - `komya_push_dispatch_url` = `https://vdymplwbjlmulakcjqyh.supabase.co/functions/v1/push-dispatch`
    - `komya_push_dispatch_secret` = la même valeur que `PUSH_DISPATCH_SECRET`.
-5. Ajouter uniquement la clé publique VAPID `VITE_VAPID_PUBLIC_KEY` à l'environnement de build du nouveau site Netlify, puis publier une fois autorisé. L'application demandera le consentement à chaque utilisateur/appareil.
-6. Tester un abonnement réel, une notification de test, le clic sur chaque type de destination et la suppression d'un endpoint expiré.
+5. Configurer le nouveau site Netlify (aucune variable n'y est actuellement enregistrée) :
+   - **Builds** : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (clé publishable), `VITE_VAPID_PUBLIC_KEY`.
+   - **Functions** : `SUPABASE_URL`, `SUPABASE_ANON_KEY` (ou `VITE_SUPABASE_ANON_KEY`) pour les aperçus et le sitemap.
+   - **Functions, avant migration 0030** : ajouter `SUPABASE_SECRET_KEY` (clé secrète serveur) pour générer les URL signées des images après le passage du bucket `post-media` en privé.
+   - Ne jamais mettre une clé secrète Supabase, la clé privée VAPID ou le secret Push dans les variables Build ou dans le code navigateur.
+6. Ajouter uniquement la clé publique VAPID `VITE_VAPID_PUBLIC_KEY` à l'environnement de build, puis publier une fois autorisé. L'application demandera le consentement à chaque utilisateur/appareil.
+7. Tester un abonnement réel, une notification de test, le clic sur chaque type de destination et la suppression d'un endpoint expiré.
 
 Aucune de ces étapes d'activation n'est exécutée pendant la préparation.
 
@@ -51,7 +56,7 @@ Aucune de ces étapes d'activation n'est exécutée pendant la préparation.
 
 Les migrations de sécurité et de partage jusqu'à `0028` sont enregistrées dans l'historique Supabase.
 
-- **0029 — non appliquée** : ajoute le partage public facultatif des publications ordinaires. Le code d'interface et l'aperçu doivent être livrés ensemble.
+- **0029 — non appliquée** : ajoute le partage public facultatif des publications ordinaires. Le bouton de partage public et l'aperçu correspondant sont déjà préparés dans le code, mais ils ne peuvent fonctionner ensemble qu'après application de la migration.
 - **0030 — non appliquée** : rend le bucket `post-media` privé. Ne pas l'appliquer tant que le code de génération d'URL signées, les secrets serveur et les tests de médias privés ne sont pas prêts.
 - Le bucket `post-media` est encore public dans la base vérifiée. Aucun objet n'a été déplacé ou supprimé.
 

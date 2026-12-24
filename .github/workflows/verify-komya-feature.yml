@@ -24,6 +24,12 @@ jobs:
         run: npm run build
       - name: Run metadata and Web Push tests
         run: node --test scripts/tests/*.test.mjs
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Function
+        run: deno check supabase/functions/push-dispatch/index.ts
       - name: Run Supabase Edge Function crypto tests
         run: node --experimental-strip-types --test scripts/tests/push-edge-crypto.test.mjs
       - name: Check server and service-worker JavaScript syntax
