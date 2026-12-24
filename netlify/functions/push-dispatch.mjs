@@ -233,3 +233,5 @@ export default async (request) => {
     return Response.json({ error: 'Push dispatch failed' }, { status: 500 });
   }
 };
+
+export { createVapidToken, encryptPush };
