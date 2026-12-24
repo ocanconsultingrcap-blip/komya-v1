@@ -8,7 +8,7 @@ Cette fonctionnalité utilise Web Push et le Service Worker PWA existant. Elle e
 - Enregistrement privé de l'endpoint et des clés de chiffrement dans `push_subscriptions`.
 - Déclenchement asynchrone depuis Supabase après insertion d'une notification.
 - Chiffrement Web Push AES-128-GCM et authentification VAPID côté serveur.
-- Suppression automatique des abonnements expirés (réponses 404/410).
+- Suppression automatique des abonnements expirés (réponses 404/410), via une RPC protégée par le secret partagé.
 - Aucun accès public aux abonnements ni aux données privées des notifications.
 
 ## Préparer les clés
@@ -24,8 +24,8 @@ Conserver les valeurs générées dans un gestionnaire de secrets. Ne jamais ajo
 ## Variables Netlify à configurer (sans lancer de build)
 
 Variables avec scope **Functions** :
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` (secret serveur uniquement)
+- `VITE_SUPABASE_URL` (déjà configurée sur le site)
+- `VITE_SUPABASE_ANON_KEY` (déjà configurée sur le site)
 - `VAPID_PUBLIC_KEY`
 - `VAPID_PRIVATE_KEY` (secret)
 - `VAPID_SUBJECT`
@@ -38,9 +38,9 @@ La clé publique VAPID doit être identique dans `VAPID_PUBLIC_KEY` et `VITE_VAP
 
 ## Migration Supabase
 
-La migration `0014_push_notifications_and_public_previews.sql` crée les abonnements et le RPC d'aperçu minimal. Elle ajoute aussi le trigger qui appelle la fonction Netlify. Elle n'est pas exécutée automatiquement par le dépôt.
+Les migrations 0014 à 0019 créent les abonnements, les RPC d'aperçu des ressources et publications, les deep links de commentaires, le sitemap public, les RPC de distribution Push et le trigger d'envoi. Elles ont été appliquées au projet Supabase KOMYA.
 
-Après application explicite de la migration, enregistrer les deux secrets dans Supabase Vault, en utilisant exactement le même `PUSH_DISPATCH_SECRET` que dans Netlify :
+Après avoir configuré les variables Netlify et déployé la fonction `push-dispatch` lors du déploiement autorisé, enregistrer les deux secrets dans Supabase Vault, en utilisant exactement le même `PUSH_DISPATCH_SECRET` que dans Netlify :
 
 ```sql
 select vault.create_secret(
@@ -54,7 +54,7 @@ select vault.create_secret(
 );
 ```
 
-Le trigger ne lance aucun appel si ces deux secrets ne sont pas présents.
+Le trigger ne lance aucun appel si ces deux secrets ne sont pas présents. La fonction Netlify utilise les RPC sécurisées avec le secret partagé et la clé anon : aucune clé Service Role n'est nécessaire côté Netlify. Ne renseigner les secrets Vault qu'après que la fonction Netlify existe, pour éviter des appels vers une fonction absente.
 
 ## Compatibilité et activation
 
@@ -64,10 +64,17 @@ Le trigger ne lance aucun appel si ces deux secrets ne sont pas présents.
 - L'activation doit être faite séparément sur chaque appareil et navigateur.
 - Les notifications internes dans KOMYA continuent de fonctionner même si les notifications système sont désactivées.
 
+## Aperçus sociaux et sitemap
+
+- `komya_public_resource_preview` renvoie uniquement le titre et le résumé des ressources publiques.
+- `komya_public_post_preview` renvoie le texte et les métadonnées minimales des publications globales et des publications de réseaux publics. Les réseaux privés ne sont pas exposés.
+- `komya_public_sitemap` alimente `/sitemap.xml` avec les ressources et publications publiables.
+- Les routes `/post/:id`, `/network-post/:id` et `/resource/:id` sont réécrites vers le rendu serveur des aperçus Open Graph et Twitter.
+
 ## Aperçus des ressources
 
 Le RPC `komya_public_resource_preview` ne renvoie que le titre et le résumé des ressources publiées, non suspendues et non expirées. Il ne renvoie ni contenu, ni fichiers, ni liens, ni prix. La fonction d'aperçu Netlify utilise la clé anon et ce RPC ; elle n'a plus besoin de la clé service role pour cette lecture.
 
 ## État du déploiement
 
-Aucun déploiement Netlify n'est requis pour préparer ces changements. La migration Supabase et les variables d'environnement restent à activer séparément avant de rendre les notifications push opérationnelles.
+Aucun déploiement Netlify n'a été lancé pour ces changements. Les migrations Supabase sont appliquées. Les variables VAPID n'ont pas encore pu être enregistrées dans Netlify (l'API de gestion a refusé la modification) et les secrets Vault ne sont volontairement pas créés avant le déploiement de la fonction. Les notifications Push restent donc préparées, mais non activées.

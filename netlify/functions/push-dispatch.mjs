@@ -121,30 +121,25 @@ async function encryptPush(subscription, payload) {
   ]);
 }
 
-async function supabaseRows(baseUrl, serviceKey, table, params) {
-  const url = new URL(`/rest/v1/${table}`, baseUrl);
-  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  const response = await fetch(url, {
+async function supabaseRpc(baseUrl, anonKey, name, args) {
+  const response = await fetch(new URL(`/rest/v1/rpc/${name}`, baseUrl), {
+    method: 'POST',
     headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      'Content-Type': 'application/json',
       Accept: 'application/json',
     },
+    body: JSON.stringify(args),
   });
-  if (!response.ok) throw new Error(`Supabase read failed for ${table}: ${response.status}`);
+  if (!response.ok) throw new Error(`Supabase RPC ${name} failed: ${response.status}`);
   return response.json();
 }
 
-async function removeExpiredSubscription(baseUrl, serviceKey, id) {
-  const url = new URL('/rest/v1/push_subscriptions', baseUrl);
-  url.searchParams.set('id', `eq.${id}`);
-  await fetch(url, {
-    method: 'DELETE',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      Prefer: 'return=minimal',
-    },
+async function removeExpiredSubscription(baseUrl, anonKey, id, secret) {
+  await supabaseRpc(baseUrl, anonKey, 'komya_delete_expired_push_subscription', {
+    p_subscription_id: id,
+    p_secret: secret,
   });
 }
 
@@ -183,10 +178,10 @@ export default async (request) => {
   if (!safeEqual(suppliedSecret, expectedSecret)) return new Response('Unauthorized', { status: 401 });
 
   const baseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const anonKey = env('VITE_SUPABASE_ANON_KEY') || env('SUPABASE_ANON_KEY');
   const vapidPublicKey = env('VAPID_PUBLIC_KEY');
   const vapidPrivateKey = env('VAPID_PRIVATE_KEY');
-  if (!baseUrl || !serviceKey || !vapidPublicKey || !vapidPrivateKey) {
+  if (!baseUrl || !anonKey || !vapidPublicKey || !vapidPrivateKey) {
     return Response.json({ error: 'Push service is not configured' }, { status: 503 });
   }
 
@@ -197,18 +192,13 @@ export default async (request) => {
       return Response.json({ error: 'Invalid notification id' }, { status: 400 });
     }
 
-    const rows = await supabaseRows(baseUrl, serviceKey, 'notifications', {
-      select: 'id,user_id,title,body,kind,entity_type,entity_id',
-      id: `eq.${notificationId}`,
-      limit: '1',
+    const delivery = await supabaseRpc(baseUrl, anonKey, 'komya_get_push_delivery', {
+      p_notification_id: notificationId,
+      p_secret: expectedSecret,
     });
-    const notification = rows[0];
+    const notification = delivery?.notification;
     if (!notification) return Response.json({ error: 'Notification not found' }, { status: 404 });
-
-    const subscriptions = await supabaseRows(baseUrl, serviceKey, 'push_subscriptions', {
-      select: 'id,endpoint,p256dh,auth',
-      user_id: `eq.${notification.user_id}`,
-    });
+    const subscriptions = Array.isArray(delivery.subscriptions) ? delivery.subscriptions : [];
 
     const payload = {
       notificationId: notification.id,
@@ -216,6 +206,7 @@ export default async (request) => {
       body: String(notification.body || 'Tu as une nouvelle notification.').slice(0, 180),
       entityType: notification.entity_type || null,
       entityId: notification.entity_id || null,
+      postId: delivery.post_id || null,
     };
 
     let sent = 0;
@@ -226,7 +217,7 @@ export default async (request) => {
         const result = await sendOne(subscription, payload, vapidPublicKey, vapidPrivateKey);
         if (result === 'expired') {
           expired += 1;
-          await removeExpiredSubscription(baseUrl, serviceKey, subscription.id);
+          await removeExpiredSubscription(baseUrl, anonKey, subscription.id, expectedSecret);
         } else {
           sent += 1;
         }
