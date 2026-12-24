@@ -63,7 +63,7 @@ export default function Feed({ userId, staff = false, onGo, initialPost, initial
       <Lives userId={userId} />
       {!initialPost && <div className="chips" aria-label="Filtrer les publications">
         {['Toutes', ...POST_CATS].map(item => <button key={item} className={category === item ? 'on' : 'secondary'} aria-pressed={category === item} onClick={() => { setCategory(item); setPosts([]); setMore(true); }}>{item}</button>)}
-      </div>
+      </div>}
       {error && <p className="error" role="alert">{error}</p>}
       {initialPost && <button className="secondary" onClick={() => onClearInitialPost?.()}>← Retour à l’accueil</button>}
       {posts.map(p => <PostCard key={p.id} post={p} userId={userId} canModerate={staff} initialCommentId={initialCommentId} onDelete={id => void remove(id)} />)}
