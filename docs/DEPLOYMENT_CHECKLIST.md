@@ -34,7 +34,7 @@ Au moment du dernier audit, Netlify ne contient que les variables Supabase publi
 ## Blocages avant publication des médias privés
 
 - [ ] Vérifier le client et les aperçus sociaux avec les URLs signées.
-- [ ] Configurer `SUPABASE_SERVICE_ROLE_KEY` dans le scope Functions de Netlify, si nécessaire pour la signature des images d'aperçu.
+- [ ] Configurer `SUPABASE_SECRET_KEY` (ou l'ancienne `SUPABASE_SERVICE_ROLE_KEY`) dans le scope Functions de Netlify pour signer les images d'aperçu.
 - [ ] Après validation et publication autorisée du code, appliquer la migration 0029 pour rendre `post-media` privé.
 - [ ] Tester lecture, ajout, suppression et aperçus des images avec plusieurs comptes.
 
