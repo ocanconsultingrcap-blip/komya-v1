@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import preview from '../../netlify/functions/resource-preview.mjs';
 
 const UUID = '123e4567-e89b-42d3-a456-426614174000';
-const DEFAULT_IMAGE = 'https://komya.netlify.app/icons/icon-512.png';
+const DEFAULT_IMAGE = 'https://komya.example/icons/icon-512.png';
 const BASE_HTML = `<!doctype html><html><head>
 <title>KOMYA</title>
 <meta name="description" content="Connecter">
@@ -117,8 +117,18 @@ test('private or unavailable posts receive generic metadata and no signed image'
   assert.equal(response.status, 200);
   assert.match(html, /<title>KOMYA - Le réseau des entrepreneurs qui avancent\.<\/title>/);
   assert.doesNotMatch(html, /PRIVATE POST CONTENT/);
-  assert.match(html, /icons\/icon-512\.png/);
+  assert.match(html, /og:image\" content=\"https:\/\/komya\\.example\/icons\/icon-512\\.png/);
   assert.equal(calls.signedImages, 0);
+});
+
+
+test('homepage preview uses the incoming host for canonical and Open Graph URLs', async () => {
+  const { response } = await runPreview('/', () => []);
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /og:url\" content=\"https:\/\/komya\\.example\//);
+  assert.match(html, /og:image\" content=\"https:\/\/komya\\.example\/icons\/icon-512\\.png/);
+  assert.match(html, /canonical\" href=\"https:\/\/komya\\.example\//);
 });
 
 test('public resource preview contains only its title and summary', async () => {
