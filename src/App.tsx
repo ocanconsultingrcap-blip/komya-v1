@@ -25,8 +25,16 @@ function resourceIdFromLocation(): string | null {
   if (match) {
     try { return decodeURIComponent(match[1]); } catch { return null; }
   }
-  // Compatibilité avec les anciens liens de partage ?resource=...
   return new URLSearchParams(window.location.search).get('resource');
+}
+
+function postIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/post\/([^/]+)\/?$/);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.get('interview') || params.get('post');
 }
 const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
 
@@ -40,7 +48,7 @@ export default function App() {
   const [resourceId, setResourceId] = useState<string | null>(() => resourceIdFromLocation());
   const [startOn, setStartOn] = useState<'provider' | null>(null);
   const [resourcesVisited, setResourcesVisited] = useState(false);
-  const [targetPostId, setTargetPostId] = useState<string | null>(null);
+  const [targetPostId, setTargetPostId] = useState<string | null>(() => postIdFromLocation());
   const [targetConversationId, setTargetConversationId] = useState<string | null>(null);
   const uid = session?.user.id;
 
@@ -90,8 +98,11 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       const id = resourceIdFromLocation();
+      const postId = postIdFromLocation();
       setResourceId(id);
+      setTargetPostId(postId);
       if (id) setTab('resources');
+      else if (postId) setTab('home');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -127,7 +138,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => setTargetPostId(null)} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => { setTargetPostId(null); if (window.location.pathname.startsWith('/post/') || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
           </>
         )}
         {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
