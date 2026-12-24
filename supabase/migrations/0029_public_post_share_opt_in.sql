@@ -35,6 +35,12 @@ begin
     return coalesce(v_share_public, false);
   end if;
 
+  -- Un compte suspendu peut toujours consulter son réglage et désactiver un partage,
+  -- mais ne peut pas rendre une publication publiquement accessible.
+  if p_enabled and not public.komya_active() then
+    return false;
+  end if;
+
   update public.posts
   set share_public = p_enabled,
       updated_at = now()
