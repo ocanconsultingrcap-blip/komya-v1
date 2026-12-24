@@ -1,86 +1,89 @@
 # Notifications en arrière-plan et partage KOMYA
 
-## Notifications Push : architecture retenue
+## Architecture retenue
 
-Le service d'envoi est une **Supabase Edge Function** nommée `push-dispatch`, et non une fonction Netlify. Le nouveau projet Netlify KOMYA exige actuellement une connexion d'équipe/SSO pour tous les déploiements. Une requête serveur-à-serveur émise par Supabase ne dispose pas de cette session : le dispatcher Netlify ne peut donc pas être le point d'entrée fiable tant que cette protection reste active.
+Le dispatcher Web Push est prévu comme **Supabase Edge Function** `push-dispatch`, et non comme fonction Netlify. Le nouveau site Netlify `komya` est actuellement protégé par SSO pour tous ses déploiements. Un appel serveur-à-serveur lancé par Supabase ne dispose pas d'une session SSO Netlify.
 
-Le flux retenu est :
+Le flux prévu est le suivant :
 
-1. Une notification est insérée dans `public.notifications`.
-2. Le trigger Supabase `komya_notification_push` lit l'URL et le secret dans Vault.
-3. `pg_net` appelle directement `https://vdymplwbjlmulakcjqyh.supabase.co/functions/v1/push-dispatch`.
-4. La Edge Function vérifie le secret partagé, récupère la notification et les abonnements par les RPC `komya_get_push_delivery` et `komya_delete_expired_push_subscription`.
-5. Elle chiffre le message Web Push (ECDH + HKDF + AES-128-GCM), le signe avec VAPID et l'envoie au service push du navigateur.
-6. Le Service Worker affiche l'alerte. Un clic ouvre la publication, le commentaire, la ressource, la conversation, le réseau ou le profil concerné.
+1. Une notification est créée dans `public.notifications`.
+2. Le trigger `komya_notification_push` lit l'URL et le secret dans Supabase Vault.
+3. `pg_net` appelle l'Edge Function Supabase.
+4. L'Edge Function vérifie le secret partagé, puis appelle `komya_get_push_delivery` pour récupérer la notification et les abonnements de son destinataire.
+5. Elle chiffre le message au format Web Push (ECDH, HKDF, AES-128-GCM), le signe avec VAPID, puis l'envoie au service push du navigateur.
+6. Le Service Worker affiche la notification. Le clic ouvre la destination correspondante dans KOMYA.
 
-Cette architecture ne nécessite pas d'ouvrir le site Netlify au public et n'utilise pas de clé Service Role dans le dispatcher.
+Le dispatcher ne nécessite pas de clé Supabase Service Role. Les appels sortants vers un endpoint push sont limités aux hôtes des fournisseurs de Push reconnus et les redirections HTTP sont refusées.
 
-## État vérifié en base
+## État réel vérifié — 24 décembre 2026
 
-- `push_subscriptions` existe et RLS est activée.
-- Le trigger `komya_notification_push` est présent.
-- `pg_net` et Vault sont installés.
-- Les RPC de livraison et de suppression des abonnements expirés existent.
-- Aucun appareil n'est encore abonné.
-- Les secrets Vault `komya_push_dispatch_url` et `komya_push_dispatch_secret` sont absents. Le trigger ne fait donc actuellement aucun appel sortant.
+- La table `push_subscriptions`, ses politiques RLS, le trigger `komya_notification_push` et les RPC de distribution sont présents.
+- Les extensions Vault et `pg_net` sont présentes.
+- La fonction Edge `push-dispatch` existe dans la branche GitHub, mais **n'est pas déployée** dans le projet Supabase.
+- Aucun appareil n'est enregistré dans `push_subscriptions`.
+- Les secrets Vault `komya_push_dispatch_url` et `komya_push_dispatch_secret` sont absents.
+- Les clés VAPID ne sont pas configurées.
+- Le nouveau site Netlify `komya` (ID `e4780fa5-5087-461b-a664-f54a2c12d907`) n'a aucun déploiement et aucune variable d'environnement enregistrée.
+- Aucune activation Push réelle ne peut donc être considérée comme terminée. L'architecture et le code sont préparés, pas le service en production.
 
-## Activation future — après autorisation
+## Procédure d'activation — à exécuter au moment de la mise en service
 
-1. Déployer `supabase/functions/push-dispatch/index.ts` comme Edge Function `push-dispatch` avec `verify_jwt=false`. Le handler vérifie lui-même `x-komya-push-secret` à chaque requête.
-2. Ajouter les secrets de fonction Supabase : `PUSH_DISPATCH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Vérifier que `SUPABASE_URL` et une clé API publique sont disponibles dans l'environnement Edge.
-3. Générer les clés avec `node scripts/generate-vapid-keys.mjs`. La clé privée et le secret de dispatch ne doivent jamais être ajoutés à GitHub ni au navigateur.
+1. Générer une paire VAPID avec `node scripts/generate-vapid-keys.mjs`. Conserver la clé privée hors de Git et du navigateur.
+2. Déployer `supabase/functions/push-dispatch/index.ts` avec son fichier `crypto.ts` comme Edge Function `push-dispatch`, avec `verify_jwt=false`. Le handler vérifie lui-même l'en-tête `x-komya-push-secret`.
+3. Configurer les secrets de l'Edge Function : `PUSH_DISPATCH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Vérifier la disponibilité des variables Supabase standard `SUPABASE_URL` et de la clé API publique utilisée par les RPC.
 4. Créer dans Vault :
    - `komya_push_dispatch_url` = `https://vdymplwbjlmulakcjqyh.supabase.co/functions/v1/push-dispatch`
-   - `komya_push_dispatch_secret` = la même valeur que `PUSH_DISPATCH_SECRET`.
-5. Configurer le nouveau site Netlify (aucune variable n'y est actuellement enregistrée) :
-   - **Builds** : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (clé publishable), `VITE_VAPID_PUBLIC_KEY`.
-   - **Functions** : `SUPABASE_URL`, `SUPABASE_ANON_KEY` (ou `VITE_SUPABASE_ANON_KEY`) pour les aperçus et le sitemap.
-   - **Functions, avant migration 0030** : ajouter `SUPABASE_SECRET_KEY` (clé secrète serveur) pour générer les URL signées des images après le passage du bucket `post-media` en privé.
-   - Ne jamais mettre une clé secrète Supabase, la clé privée VAPID ou le secret Push dans les variables Build ou dans le code navigateur.
-6. Ajouter uniquement la clé publique VAPID `VITE_VAPID_PUBLIC_KEY` à l'environnement de build, puis publier une fois autorisé. L'application demandera le consentement à chaque utilisateur/appareil.
-7. Tester un abonnement réel, une notification de test, le clic sur chaque type de destination et la suppression d'un endpoint expiré.
+   - `komya_push_dispatch_secret` = exactement la même valeur que `PUSH_DISPATCH_SECRET`.
+5. Configurer les variables Netlify au moment du raccordement du site :
+   - Scope **Build** : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (clé publishable), `VITE_VAPID_PUBLIC_KEY`.
+   - Scope **Functions** : `SUPABASE_URL`, `SUPABASE_ANON_KEY` (ou `VITE_SUPABASE_ANON_KEY`) pour les fonctions d'aperçu et de sitemap.
+   - Scope **Functions uniquement**, avant de rendre le bucket privé : `SUPABASE_SECRET_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`, pour signer les URL d'images d'aperçu des publications.
+6. Ne jamais exposer une clé privée VAPID, une clé Supabase serveur ou le secret de dispatch dans une variable `VITE_*`, dans le bundle navigateur ou dans Git.
+7. Une fois le client publié et les paramètres nécessaires configurés, demander le consentement Push sur un appareil réel.
+8. Tester la réception application fermée, le renouvellement des abonnements, le nettoyage des endpoints expirés et la navigation depuis chaque notification : publication, commentaire, ressource, conversation, réseau et profil.
 
-Aucune de ces étapes d'activation n'est exécutée pendant la préparation.
+## Aperçus publics et partage
 
-## Aperçus sociaux
+- `komya_public_resource_preview` renvoie le titre et le résumé d'une ressource publiée, non suspendue et non expirée.
+- `komya_public_post_preview` permet les aperçus d'interviews publiques, de publications de réseaux publics et, après migration 0029, des publications ordinaires explicitement rendues partageables par leur auteur.
+- Les publications non partagées et les réseaux privés ne doivent pas livrer leurs métadonnées aux robots d'aperçu.
+- Les aperçus de publications peuvent utiliser une image issue du bucket `post-media`. Tant que ce bucket est public, l'URL publique est utilisée. Après migration 0030, la fonction Netlify doit disposer d'une clé serveur dans son scope Functions pour produire une URL signée.
+- Les images de l'application sont lues via les mécanismes de contrôle prévus par les politiques Storage et les URL signées.
+- `/sitemap.xml` est alimenté par la RPC publique `komya_public_sitemap`.
 
-- `komya_public_resource_preview` ne renvoie que le titre et le résumé d'une ressource publiée, non suspendue et non expirée.
-- `komya_public_post_preview` expose les interviews, les publications des réseaux publics et les publications ordinaires dont l'auteur a explicitement activé l'aperçu public.
-- Les publications ordinaires privées et les réseaux privés reçoivent des métadonnées génériques.
-- Les aperçus de publications utilisent une URL publique de `post-media` tant que le bucket est public. Après migration 0030, la fonction Netlify utilise une URL signée côté serveur.
-- Les médias affichés dans l'application sont lus via des URLs signées après vérification des droits.
-- Les ressources n'ont actuellement pas d'image de couverture ; l'icône KOMYA sert d'image de repli.
-- `/sitemap.xml` est alimenté par la RPC publique.
+## Migrations Supabase restant à appliquer
 
-## Accès public du nouveau projet Netlify
+L'historique distant est à jour jusqu'à la migration 0028.
 
-Le projet Netlify `komya` est actuellement protégé par une connexion d'équipe/SSO pour **tous les déploiements**. Tant que cette règle reste active, les visiteurs qui ne font pas partie de l'équipe ne pourront pas ouvrir l'application. Les robots de WhatsApp, Facebook, LinkedIn et autres services de prévisualisation ne pourront pas non plus atteindre les fonctions Netlify qui génèrent les balises Open Graph.
+- **0029 — partage public facultatif** : ajoute `posts.share_public`, la RPC de réglage du partage et adapte les aperçus et le sitemap. Elle n'est pas appliquée. Le bouton côté client ne peut fonctionner correctement avant cette migration.
+- **0030 — bucket privé** : rend `post-media` privé. Elle n'est pas appliquée ; le bucket est encore public. Ne l'appliquer qu'après publication du client compatible avec les URL signées et configuration de la clé serveur Netlify.
 
-C'est un **blocage de mise en ligne publique**, distinct des notifications push. Il faudra une décision explicite sur la politique d'accès avant publication. Aucun réglage n'a été modifié.
+Ne pas appliquer 0030 avant que le client publié et la fonction d'aperçu sachent lire les images privées. Aucun objet ne doit être supprimé ou déplacé pendant ce changement.
 
-## Branche de livraison
+## Accès public du nouveau site Netlify
 
-Le code complet de l'application est actuellement sur `feature/komya-background-push-no-deploy`. Cette branche est **133 commits en avance sur `main`** ; la branche `main` ne contient actuellement ni `package.json`, ni `src/App.tsx`, ni `netlify.toml`.
+Le projet Netlify `komya` exige actuellement une connexion SSO d'équipe pour tous les déploiements. Les visiteurs qui ne font pas partie de l'équipe ne peuvent donc pas accéder au site et les robots WhatsApp, Facebook, LinkedIn et autres ne peuvent pas lire les balises Open Graph. C'est un blocage de lancement public indépendant du Push.
 
-Ne pas connecter Netlify en choisissant automatiquement `main` : le build échouerait car le projet n'y est pas présent. Avant la mise en ligne, il faudra soit choisir explicitement la branche de travail comme branche de production, soit préparer et valider une fusion vers `main`. Aucune PR ni fusion n'a été créée.
+Aucun paramètre d'accès n'a été modifié. Une décision sur la politique d'accès est nécessaire avant la publication publique.
 
-## Migrations restant à traiter avant publication
+## Branche et livraison
 
-Les migrations de sécurité et de partage jusqu'à `0028` sont enregistrées dans l'historique Supabase.
+Le code complet préparé se trouve sur `feature/komya-background-push-no-deploy`. La branche `app` est l'ancienne base applicative. La branche `main` n'est pas la branche de livraison à sélectionner par défaut. La PR #14 existante concerne une ancienne branche (`feature/notifications-deep-links`) et ne représente pas la branche de travail actuelle.
 
-- **0029 — non appliquée** : ajoute le partage public facultatif des publications ordinaires. Le bouton de partage public et l'aperçu correspondant sont déjà préparés dans le code, mais ils ne peuvent fonctionner ensemble qu'après application de la migration. À appliquer avant la publication du client.
-- **0030 — non appliquée** : rend le bucket `post-media` privé. À appliquer seulement après publication du client et configuration de `SUPABASE_SECRET_KEY` dans le scope Functions de Netlify, puis vérification des aperçus signés. Ne pas l'appliquer avant.
-- Le bucket `post-media` est encore public dans la base vérifiée. Aucun objet n'a été déplacé ou supprimé.
+Le workflow GitHub de contrôle (build, tests Node, vérification Deno et syntaxe JS) était vert avant les dernières corrections de durcissement. Le nouveau passage CI doit valider ces dernières modifications avant de considérer le code prêt.
 
-## Sécurité et qualité à revoir
+## Sécurité — observations
 
-- Les tables `notifications` et `push_subscriptions` ont RLS activée.
-- Les RPC de push sont protégées par le secret partagé dans Vault et leurs droits sont restreints à `anon` pour l'appel serveur sans JWT.
-- Supabase signale encore des fonctions `SECURITY DEFINER` accessibles à anon ou authenticated ; elles doivent être examinées individuellement. Ne pas révoquer globalement les fonctions utilisées par l'application.
-- La protection contre les mots de passe compromis est désactivée ; 38 clés étrangères sont signalées sans index dédié et huit index comme inutilisés. Ces points ne sont pas déclarés corrigés.
+L'analyse Supabase signale 68 fonctions `SECURITY DEFINER` accessibles aux utilisateurs connectés et cinq accessibles à `anon`. Ces alertes génériques ne signifient pas automatiquement qu'il s'agit de failles : les fonctions doivent être examinées selon leur usage et leurs contrôles d'autorisation. Ne pas révoquer les permissions en bloc, certaines fonctions étant utilisées par l'application et les politiques RLS.
 
-## Limites de la préparation
+Les cinq fonctions accessibles à `anon` ont été identifiées :
+- `komya_get_push_delivery` et `komya_delete_expired_push_subscription` : accès serveur protégé par comparaison avec un secret stocké dans Vault ; en l'absence du secret, les fonctions échouent de façon fermée.
+- `komya_public_post_preview`, `komya_public_resource_preview` et `komya_public_sitemap` : endpoints publics qui ne doivent exposer que le contenu public décrit ci-dessus.
 
-La compilation de production et les tests automatisés de la branche passent sur GitHub Actions. Les tests réels sur navigateur/appareil et les aperçus WhatsApp, Facebook, Messenger, Telegram et LinkedIn exigent une version publiée autorisée.
+Le schéma `public` n'autorise pas `anon` ou `authenticated` à créer de nouveaux objets. Supabase signale également que la protection des mots de passe compromis est désactivée ; ce paramètre Auth reste à examiner avant une ouverture publique.
 
-Aucun déploiement Netlify (Deploy Preview inclus), aucune fusion, aucune migration Supabase et aucun changement des paramètres d'accès ne sont autorisés pendant cette phase.
+## Limites de validation
+
+Le build et les tests automatisés ne remplacent pas les essais d'un vrai appareil et d'un navigateur. Les notifications Push, les aperçus sociaux sur WhatsApp/Facebook/LinkedIn et les liens d'images après passage en bucket privé devront être testés après une publication autorisée.
+
+**Aucune migration, aucun déploiement Netlify ou Supabase, aucun raccordement GitHub/Netlify, aucune modification des variables ou paramètres d'accès n'est exécuté dans cette phase.**
