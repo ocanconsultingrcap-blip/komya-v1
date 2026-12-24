@@ -20,7 +20,7 @@ const BASE_HTML = `<!doctype html><html><head>
 
 async function runPreview(path, rpcResult, envOverrides = {}) {
   const originalFetch = globalThis.fetch;
-  const envKeys = ['SUPABASE_URL', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'];
+  const envKeys = ['SUPABASE_URL', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY'];
   const savedEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   process.env.SUPABASE_URL = 'https://komya-test.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'anon-test-key';
@@ -38,16 +38,20 @@ async function runPreview(path, rpcResult, envOverrides = {}) {
       return new Response(BASE_HTML, { status: 200, headers: { 'Content-Type': 'text/html' } });
     }
     if (url.pathname === '/rest/v1/rpc/komya_public_post_preview') {
+      assert.equal(init.headers.apikey, 'anon-test-key');
+      assert.equal('Authorization' in init.headers, false);
       return Response.json(rpcResult('post', JSON.parse(init.body || '{}')));
     }
     if (url.pathname === '/rest/v1/rpc/komya_public_resource_preview') {
+      assert.equal(init.headers.apikey, 'anon-test-key');
+      assert.equal('Authorization' in init.headers, false);
       return Response.json(rpcResult('resource', JSON.parse(init.body || '{}')));
     }
     if (url.pathname.includes('/storage/v1/object/sign/post-media/')) {
       calls.signedImages += 1;
       assert.equal(init.method, 'POST');
       assert.equal(init.headers.apikey, 'server-only-test-key');
-      assert.match(init.headers.Authorization, /Bearer server-only-test-key/);
+      assert.equal('Authorization' in init.headers, false);
       assert.equal(JSON.parse(init.body).expiresIn, 7 * 24 * 60 * 60);
       return Response.json({ signedURL: '/storage/v1/object/sign/post-media/private/image.jpg?token=preview-image-token' });
     }
