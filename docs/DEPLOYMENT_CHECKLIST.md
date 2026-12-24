@@ -1,63 +1,88 @@
-# État de préparation et checklist de publication KOMYA
+# Checklist de livraison KOMYA — état vérifié au 24 décembre 2026
 
-## État vérifié
+## État du code
 
-- [x] Application React/TypeScript/Vite et Supabase opérationnelle.
-- [x] Netlify confirme `https://komya.netlify.app/` comme URL primaire du site.
-- [x] Production toujours publiée depuis la branche `app`, commit `eab4e25989add76b6d7b5d82f2d0f0ce6015f912`.
-- [x] Branche de consolidation : `feature/komya-background-push-no-deploy`.
-- [x] Vérification GitHub Actions de la branche de consolidation réussie : installation, `npm run build`, tests Web Push/métadonnées et contrôles syntaxiques.
-- [x] PR #14 toujours ouverte en brouillon, non fusionnée.
-- [x] Migration Storage 0027 appliquée en production.
-- [x] Migration Storage 0028 appliquée en production : contrôle d'accès aux médias de publication et image jointe pour l'aperçu social.
-- [ ] Migration 0029 préparée dans GitHub mais non appliquée : ajoute le partage public explicite des publications ordinaires.
-- [ ] Migration 0030 préparée dans GitHub mais non appliquée : rend le bucket `post-media` privé. Le bucket est encore public, ce qui est confirmé par la base.
-- [x] Table `push_subscriptions`, politiques RLS, RPC de livraison et trigger après insertion d'une notification présents en production.
-- [x] Extensions Supabase Vault et pg_net présentes.
-- [x] Aucun abonnement Push enregistré pour le moment.
+- [x] Code complet préparé sur `feature/komya-background-push-no-deploy`.
+- [x] Workflow GitHub sans étape de déploiement : build Vite/TypeScript, tests Node, contrôle Deno de l'Edge Function et syntaxe des scripts.
+- [x] Les versions de contrôle précédentes ont passé tous les tests. Un nouveau passage CI est nécessaire après les derniers correctifs de durcissement.
+- [ ] Revue finale du parcours fonctionnel dans un navigateur réel.
+- [ ] Validation réelle sur téléphone Android et iOS, si ces plateformes sont ciblées.
 
-## Données publiques disponibles pour les tests
+## GitHub
 
-- La RPC d'aperçu des ressources a été testée directement sur Supabase : elle renvoie le titre et le résumé attendus.
-- Le sitemap public renvoie actuellement 7 URL.
-- La base ne contient actuellement aucune publication de catégorie `Interview` et aucun réseau public ; les aperçus réels de publications/réseaux ne peuvent donc pas être validés avec un contenu de production existant. Les tests automatisés couvrent les métadonnées d'interview et la protection des publications non publiques.
-- Il existe actuellement une ressource publiée utilisable pour tester le partage.
+- Branche de travail : `feature/komya-background-push-no-deploy`.
+- Branche applicative de référence : `app`.
+- `main` ne doit pas être sélectionnée automatiquement : elle ne contient pas le projet applicatif complet.
+- La PR #14 existante est une ancienne PR brouillon de `feature/notifications-deep-links` vers `app`; elle ne contient pas la branche de travail actuelle.
+- [ ] Créer une PR de la branche actuelle vers `app` après validation finale si cette étape fait partie de la procédure retenue.
+- [ ] Examiner le diff complet et fusionner uniquement après revue.
 
-## État des Deploy Previews
+## Nouveau projet Netlify `komya`
 
-Les erreurs Netlify avec code 2 concernent des commits antérieurs de `feature/notifications-deep-links`. Une tentative plus récente, sur le commit `0c06487e80bcd7fddb4d289ab4ba171d86d6d85d`, a produit un Deploy Preview en état `ready`. Les logs détaillés des builds échoués ne sont pas accessibles via les informations Netlify disponibles ; leur cause exacte n'est donc pas affirmée.
+- ID du site : `e4780fa5-5087-461b-a664-f54a2c12d907`.
+- [x] Projet Netlify présent.
+- [x] Aucun déploiement trouvé dans ce projet.
+- [x] Aucune variable d'environnement enregistrée sur ce projet.
+- [x] SSO requis pour tous les déploiements/visites selon le paramétrage actuel.
+- [ ] Décider de la politique d'accès public avant de lancer KOMYA auprès des MPME.
+- [ ] Raccorder le dépôt et choisir explicitement la branche de livraison.
+- [ ] Définir les variables Build et Functions selon `docs/PUSH_NOTIFICATIONS_SETUP.md`.
+- [ ] Effectuer un premier déploiement uniquement lorsqu'il sera autorisé.
 
-La branche de consolidation actuelle n'a pas été déployée sur Netlify. Sa compilation et ses tests ont été exécutés par GitHub Actions.
+Le SSO actuellement appliqué empêche les visiteurs extérieurs à l'équipe ainsi que les robots de prévisualisation sociale d'atteindre le site. Aucun réglage d'accès n'a été modifié.
 
-## Blocages avant activation Push
+## Supabase
 
-- [ ] Configurer dans Netlify les variables VAPID (clé publique pour le build, clés publique/privée et sujet pour Functions) et le secret de dispatch.
-- [ ] Enregistrer dans Supabase Vault l'URL de la fonction `push-dispatch` et le même secret partagé.
-- [ ] Publier explicitement le code Netlify et le client qui enregistrent les abonnements.
-- [ ] Activer les notifications sur un appareil Android et tester la réception application fermée.
-- [ ] Tester chaque destination depuis une notification : publication, commentaire, ressource, conversation, réseau et profil.
+- [x] Projet Supabase : `vdymplwbjlmulakcjqyh`.
+- [x] Historique distant vérifié jusqu'à la migration 0028.
+- [x] Politiques Storage de contrôle des médias présentes.
+- [x] Trigger de notification Push et RPC de distribution présents.
+- [ ] Migration 0029 : partage public facultatif des publications ordinaires.
+- [ ] Migration 0030 : rendre le bucket `post-media` privé, uniquement après préparation et publication du client qui utilise les URL signées.
+- [x] Bucket `post-media` encore public à la dernière vérification.
+- [x] Colonne `posts.share_public` absente à la dernière vérification.
+- [ ] Ne pas appliquer 0030 avant la configuration de la clé serveur dans Netlify Functions et la validation des aperçus signés.
 
-Au moment du dernier audit, Netlify ne contient que les variables Supabase publiques `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`. Les variables Push et les deux secrets Vault sont absents. La tentative de modification des variables Netlify a été refusée par l'API (403) ; aucun changement n'a été appliqué.
+Aucune migration n'a été appliquée pendant cette phase.
 
-## Blocages avant publication des médias privés
+## Notifications en arrière-plan
 
-- [ ] Vérifier le client et les aperçus sociaux avec les URLs signées.
-- [ ] Configurer `SUPABASE_SECRET_KEY` (ou l'ancienne `SUPABASE_SERVICE_ROLE_KEY`) dans le scope Functions de Netlify pour signer les images d'aperçu.
-- [ ] Après validation et publication autorisée du code, appliquer la migration 0030 pour rendre `post-media` privé.
-- [ ] Tester lecture, ajout, suppression et aperçus des images avec plusieurs comptes.
+- [x] Table `push_subscriptions`, RLS et trigger présents.
+- [x] RPC `komya_get_push_delivery` et `komya_delete_expired_push_subscription` présentes et protégées par un secret Vault.
+- [x] Code de l'Edge Function `push-dispatch` présent dans GitHub.
+- [ ] Déployer l'Edge Function avec `verify_jwt=false` après autorisation.
+- [ ] Configurer `PUSH_DISPATCH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `VAPID_SUBJECT`.
+- [ ] Ajouter `komya_push_dispatch_url` et `komya_push_dispatch_secret` dans Vault.
+- [ ] Configurer `VITE_VAPID_PUBLIC_KEY` pour le build du client.
+- [x] Aucun abonnement d'appareil enregistré à la dernière vérification.
+- [ ] Tester la réception en arrière-plan et le clic vers les destinations.
+- [ ] Vérifier le nettoyage des abonnements expirés.
 
-Ne pas appliquer 0030 tant que la version publiée ne sait pas lire les médias via des URLs signées.
+À la dernière vérification, les deux secrets Vault de dispatch étaient absents, aucune clé VAPID n'était configurée et l'Edge Function n'était pas déployée. Les notifications arrière-plan ne sont donc pas encore actives en production.
 
-## Validation fonctionnelle externe
+## Sécurité
 
-- [ ] Vérifier les aperçus réels WhatsApp, Facebook, Messenger, Telegram et LinkedIn, notamment pour une publication ordinaire explicitement rendue partageable par son auteur (migration 0029).
-- [ ] Vérifier le sitemap et les balises Open Graph/Twitter avec les URL de production.
-- [ ] Effectuer les tests de parcours sur téléphone : inscription, connexion, fil, publication, réseaux, ressources, messages, notifications et administration.
-- [ ] Tester les règles RLS avec plusieurs comptes, dont un utilisateur extérieur à un réseau privé.
-- [ ] Vérifier les paramètres Auth, URL de redirection, sauvegardes, confidentialité et conditions d'utilisation.
+- [x] Aucune alerte critique dans le rapport Supabase consulté.
+- [x] Cinq fonctions SECURITY DEFINER accessibles à anon identifiées et examinées : deux RPC de Push protégées par Vault et trois fonctions de contenu public.
+- [x] Les droits CREATE sur le schéma `public` sont refusés à anon et authenticated.
+- [ ] Poursuivre la revue individuelle des 68 fonctions SECURITY DEFINER accessibles à authenticated avant ouverture publique.
+- [ ] Activer la protection contre les mots de passe compromis dans les paramètres Auth, après décision et contrôle.
+- [ ] Tester les politiques RLS avec plusieurs comptes, y compris un compte suspendu et un membre extérieur à un réseau privé.
+- [ ] Faire une revue de sécurité finale indépendante avant lancement à grande échelle.
 
-## Règles de publication
+Les alertes SECURITY DEFINER ne doivent pas être traitées par une révocation générale : plusieurs fonctions sont nécessaires aux opérations applicatives ou aux politiques RLS.
 
-- Aucun merge de PR #14 ou de branche de consolidation sans autorisation.
-- Aucun déploiement Netlify, Deploy Preview inclus, sans autorisation explicite.
-- Aucune migration de production supplémentaire sans contrôle préalable et autorisation.
+## Validation avant lancement public
+
+- [ ] Build de production sur le commit final.
+- [ ] Tests utilisateurs : inscription, connexion, profil, publication, réseau, messages, notifications, ressources et administration.
+- [ ] Tester l'accès aux publications privées et l'opt-in public.
+- [ ] Tester le partage et les métadonnées Open Graph/Twitter sur WhatsApp, Facebook, LinkedIn, Telegram et Messenger.
+- [ ] Tester le sitemap public.
+- [ ] Tester les images après activation du bucket privé.
+- [ ] Tester les notifications Push lorsque l'application est fermée.
+- [ ] Vérifier URL de redirection, politique d'accès, confidentialité et sauvegardes.
+
+## Limites de la phase actuelle
+
+Cette branche est préparée pour revue et validation. Les services distants ne sont pas encore activés : pas de déploiement Netlify ou Supabase, pas de migration appliquée, pas de secret ni de variable ajouté, pas de modification SSO, pas de fusion GitHub.
