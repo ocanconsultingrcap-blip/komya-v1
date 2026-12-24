@@ -1,6 +1,6 @@
 # Notifications en arrière-plan KOMYA
 
-Cette fonctionnalité utilise Web Push et le Service Worker PWA existant. Elle envoie une notification système lorsqu'une ligne est ajoutée à `public.notifications`, même si KOMYA n'est pas ouvert. Le clic ramène vers la publication, la ressource ou la conversation concernée.
+Cette fonctionnalité utilise Web Push et le Service Worker PWA existant. Elle envoie une notification système lorsqu'une ligne est ajoutée à `public.notifications`, même si KOMYA n'est pas ouvert. Le clic ramène vers la publication, le commentaire, la ressource, le réseau ou la conversation concernée.
 
 ## Ce qui est prévu
 
@@ -36,9 +36,17 @@ Variable avec scope **Builds** :
 
 La clé publique VAPID doit être identique dans `VAPID_PUBLIC_KEY` et `VITE_VAPID_PUBLIC_KEY`.
 
-## Migration Supabase
+## Migrations Supabase
 
-Les migrations 0014 à 0021 créent les abonnements, les RPC d'aperçu, les deep links de commentaires, le sitemap public, les RPC de distribution Push et les garde-fous de visibilité. Elles ont été appliquées au projet Supabase KOMYA. La migration 0021 permet aussi aux notifications de commentaire historiques d'ouvrir le commentaire exact lorsqu'une correspondance unique est trouvée.
+Les migrations 0014 à 0023 créent les abonnements, les RPC d'aperçu, les deep links de commentaires, le sitemap public, les RPC de distribution Push, les garde-fous de visibilité et le durcissement des privilèges. Elles ont été appliquées au projet Supabase KOMYA.
+
+- `0021_push_comment_deep_links` permet aux notifications historiques de commentaire d'ouvrir le commentaire exact lorsqu'une correspondance unique est trouvée.
+- `0022_push_rpc_privileges_and_search_path` retire les droits API sur la fonction appelée uniquement par le trigger, réserve les deux RPC de distribution au rôle anon (appel serveur avec secret Vault), retire leur exécution au rôle authenticated et fixe un search_path vide pour les fonctions concernées.
+- `0023_legacy_function_search_path_hardening` fixe également le search_path des fonctions historiques de lecture de message et de comptage de vues.
+
+Les RPC de distribution restent techniquement visibles par le rôle anon car Netlify les appelle avec la clé anon. Leur exécution exige toutefois le secret partagé stocké dans Supabase Vault et comparé côté base. Les fonctions d'aperçu public restent accessibles volontairement en lecture limitée. Le contrôle Supabase signale encore plusieurs fonctions SECURITY DEFINER historiques et publiques : elles nécessitent une revue fonction par fonction, sans révocation globale qui risquerait de casser des fonctionnalités existantes.
+
+## Configuration Vault après déploiement autorisé
 
 Après avoir configuré les variables Netlify et déployé la fonction `push-dispatch` lors du déploiement autorisé, enregistrer les deux secrets dans Supabase Vault, en utilisant exactement le même `PUSH_DISPATCH_SECRET` que dans Netlify :
 
@@ -76,6 +84,14 @@ Le trigger ne lance aucun appel si ces deux secrets ne sont pas présents. La fo
 
 Le RPC `komya_public_resource_preview` ne renvoie que le titre et le résumé des ressources publiées, non suspendues et non expirées. Il ne renvoie ni contenu, ni fichiers, ni liens, ni prix. La fonction d'aperçu Netlify utilise la clé anon et ce RPC ; elle n'a plus besoin de la clé service role pour cette lecture.
 
-## État du déploiement
+## État du déploiement et tests
 
 Aucun déploiement Netlify n'a été lancé pour ces changements. Les migrations Supabase sont appliquées. Les variables VAPID ne sont pas enregistrées dans Netlify et les secrets Vault ne sont volontairement pas créés avant le déploiement de la fonction. La table `push_subscriptions` ne contient actuellement aucun abonnement. Les notifications Push restent donc préparées, mais non activées.
+
+La vérification des privilèges après les migrations 0022 et 0023 confirme que :
+- la fonction de trigger n'est plus exécutable par anon ou authenticated ;
+- les deux RPC serveur sont exécutables par anon (avec secret) et non par authenticated ;
+- les six fonctions liées aux aperçus et à Push, ainsi que les deux fonctions historiques durcies, ont un search_path vide ;
+- les fonctions d'aperçu public restent accessibles comme prévu.
+
+Le build complet de la branche n'a pas été exécuté pendant cette étape. Le workflow GitHub disponible ne s'exécute automatiquement que sur `main` et son déclenchement manuel n'a pas été utilisé afin de ne pas modifier la branche de génération. Le fichier `build-single.log` présent dans le dépôt correspond à un build antérieur et ne prouve pas le build du commit courant.
