@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+
 const SITE_NAME = 'KOMYA - Le réseau des entrepreneurs qui avancent.';
 const DEFAULT_DESCRIPTION = 'Connecter · Partager · Développer';
 const DEFAULT_IMAGE = 'https://komya.netlify.app/icons/icon-512.png';
@@ -16,7 +18,23 @@ function setMeta(html, attribute, key, value) {
 }
 
 function env(name) {
-  try { return Netlify.env.get(name) || ''; } catch { return ''; }
+  try { return Netlify.env.get(name) || process.env[name] || ''; }
+  catch { return process.env[name] || ''; }
+}
+
+async function signedPostImageUrl(path) {
+  const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
+  const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!path || !supabaseUrl || !serviceRoleKey) return null;
+
+  const client = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await client.storage
+    .from('post-media')
+    .createSignedUrl(path, 7 * 24 * 60 * 60);
+  if (error) throw new Error('Unable to sign public post preview image: ' + error.message);
+  return data?.signedUrl || null;
 }
 
 async function fetchRow(table, id, select, filters, key, url) {
@@ -104,10 +122,11 @@ export default async (request) => {
   const description = isPost
     ? (item?.body?.trim() ? item.body.trim().replace(/\\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
     : (item?.summary?.trim() ? item.summary.trim().slice(0, 220) : DEFAULT_DESCRIPTION);
-  const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
-  const imageUrl = item?.image_path && supabaseUrl
-    ? new URL(`/storage/v1/object/public/post-media/${item.image_path.split('/').map(encodeURIComponent).join('/')}`, supabaseUrl).toString()
-    : DEFAULT_IMAGE;
+  let imageUrl = DEFAULT_IMAGE;
+  if (isPost && item?.image_path) {
+    try { imageUrl = await signedPostImageUrl(item.image_path) || DEFAULT_IMAGE; }
+    catch (error) { console.error('Public post image signing failed:', error); }
+  }
   const canonicalUrl = validId
     ? `${url.origin}/${(kind === 'network-post' ? 'network-post' : isPost ? 'post' : 'resource')}/${encodeURIComponent(id)}`
     : url.origin + '/';

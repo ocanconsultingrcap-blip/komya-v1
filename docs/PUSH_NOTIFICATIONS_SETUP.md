@@ -117,3 +117,14 @@ Ces alertes ne sont pas déclarées corrigées. La sécurité n'est pas présent
 - Les secrets VAPID et Vault ne sont pas activés.
 - Les notifications Push ne sont pas encore testées sur appareils réels.
 - Le build complet doit être exécuté par le workflow CI de vérification de la branche ; ce workflow ne comporte aucune étape de déploiement.
+
+
+## Médias de publication privés (migration 0028 préparée)
+
+Le bucket `post-media` est actuellement public, ce qui permettrait de télécharger par URL directe même les objets dont les politiques Storage devraient limiter l'accès. Le contrôle de production a trouvé 32 objets : 2 attachés à des publications supprimées, 23 à des publications du fil public et 7 sans publication/pièce jointe correspondante.
+
+La migration `0028_private_post_media_and_signed_previews.sql` prépare le passage du bucket en privé et étend `komya_can_read_post_media` aux anciens `posts.image_path` et aux pièces jointes `post_attachments`. Le composant React signe désormais chaque image/fichier après vérification RLS. La fonction Netlify signe uniquement l'image d'une publication déjà autorisée par `komya_public_post_preview`.
+
+**Ordre obligatoire de mise en production :** déployer d'abord le code qui utilise les URLs signées, puis appliquer la migration 0028. Ne pas appliquer 0028 avant le nouveau code, car l'ancienne version de l'application utilise encore des URLs publiques.
+
+La fonction Netlify utilise `SUPABASE_SERVICE_ROLE_KEY` uniquement côté serveur pour créer une URL signée d'image de publication publique, valable 7 jours. Cette clé ne doit jamais être exposée via une variable `VITE_*`. Sans elle, le texte et le titre de l'aperçu fonctionnent, avec l'icône KOMYA comme image de repli.

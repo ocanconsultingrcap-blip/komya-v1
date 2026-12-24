@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export function postMediaUrl(path: string): string {
-  return supabase.storage.from('post-media').getPublicUrl(path).data.publicUrl;
+async function postMediaUrl(path: string | null): Promise<string | null> {
+  if (!path) return null;
+  const { data, error } = await supabase.storage
+    .from('post-media')
+    .createSignedUrl(path, 60 * 60);
+  return !error && data?.signedUrl ? data.signedUrl : null;
 }
 
 type Attachment = {
@@ -10,6 +14,7 @@ type Attachment = {
   path: string | null;
   name: string | null;
   mime: string | null;
+  signedUrl: string;
 };
 
 type Link = {
@@ -32,43 +37,45 @@ export default function Attachments({
     let mounted = true;
 
     async function load() {
-      // Images + fichiers. IMPORTANT : kind peut être NULL (fichiers insérés sans kind) ;
-      // 'kind != lien' en SQL exclut aussi les NULL, d'où le or(...) ci-dessous.
-      const { data: attachments } = await supabase
-        .from('post_attachments')
-        .select('id,path,name,mime')
-        .eq('post_id', postId)
-        .or('kind.neq.link,kind.is.null');
-
-      // Liens
-      const { data: postLinks } = await supabase
-        .from('post_attachments')
-        .select('id,url')
-        .eq('post_id', postId)
-        .eq('kind', 'link');
+      // kind peut être NULL pour les anciens fichiers ; l'inclure explicitement.
+      const [{ data: attachments }, { data: postLinks }] = await Promise.all([
+        supabase
+          .from('post_attachments')
+          .select('id,path,name,mime')
+          .eq('post_id', postId)
+          .or('kind.neq.link,kind.is.null'),
+        supabase
+          .from('post_attachments')
+          .select('id,url')
+          .eq('post_id', postId)
+          .eq('kind', 'link'),
+      ]);
 
       if (!mounted) return;
 
-      setFiles((attachments ?? []) as Attachment[]);
-      setLinks((postLinks ?? []) as Link[]);
+      // Le bucket post-media devient privé : chaque fichier est signé après
+      // vérification de la visibilité de sa publication par les politiques Storage.
+      const signedFiles = await Promise.all((attachments ?? []).map(async (file) => {
+        const signedUrl = await postMediaUrl(file.path);
+        return signedUrl ? { ...file, signedUrl } : null;
+      }));
+      const signedLegacy = legacyPath ? await postMediaUrl(legacyPath) : null;
 
-      if (legacyPath) {
-        setLegacy(postMediaUrl(legacyPath));
-      }
+      if (!mounted) return;
+      setFiles(signedFiles.filter((file): file is Attachment => file !== null));
+      setLinks((postLinks ?? []) as Link[]);
+      setLegacy(signedLegacy);
     }
 
     void load();
-
-    return () => {
-      mounted = false;
-    };
+    return () => { mounted = false; };
   }, [postId, legacyPath]);
 
-  const images = files.filter(f => (f.mime ?? '').startsWith('image/'));
-  const docs = files.filter(f => !(f.mime ?? '').startsWith('image/'));
+  const images = files.filter(file => (file.mime ?? '').startsWith('image/'));
+  const docs = files.filter(file => !(file.mime ?? '').startsWith('image/'));
 
   const allImages = legacy
-    ? [{ id: 'legacy', path: '', name: '', mime: 'image/' }, ...images]
+    ? [{ id: 'legacy', name: '', mime: 'image/', signedUrl: legacy }, ...images]
     : images;
 
   function icon(mime?: string | null) {
@@ -99,7 +106,7 @@ export default function Attachments({
           {allImages.slice(0, 4).map(img => (
             <img
               key={img.id}
-              src={img.id === 'legacy' ? legacy! : postMediaUrl(img.path!)}
+              src={img.signedUrl}
               alt={img.name ?? ''}
               loading="lazy"
               style={{ width: '100%', maxHeight: 400, objectFit: 'cover' }}
@@ -111,7 +118,7 @@ export default function Attachments({
       {docs.map(file => (
         <a
           key={file.id}
-          href={postMediaUrl(file.path!)}
+          href={file.signedUrl}
           target="_blank"
           rel="noreferrer"
           style={{
