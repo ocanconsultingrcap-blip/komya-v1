@@ -76,7 +76,7 @@ La migration `0025` impose l'appartenance à une conversation avant de marquer l
 - `komya_public_resource_preview` ne renvoie que titre et résumé d'une ressource publiée, non suspendue et non expirée.
 - `komya_public_post_preview` limite les données aux interviews publiées hors réseau et aux publications des réseaux publics.
 - Les réseaux privés et les publications ordinaires non publiques ne sont pas exposés.
-- `komya_public_sitemap` alimente `/sitemap.xml`.
+- `komya_public_sitemap` alimente `/sitemap.xml` ; la réécriture Netlify, `force = true` évite que le vieux fichier statique ne masque le sitemap dynamique.
 - Les routes `/post/:id`, `/network-post/:id` et `/resource/:id` sont réécrites vers le rendu serveur des aperçus Open Graph et Twitter.
 - Les liens profonds de groupes/réseaux, profils et conversations sont interprétés côté application.
 
