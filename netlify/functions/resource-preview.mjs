@@ -30,7 +30,7 @@ async function signedPostImageUrl(path) {
   const supabaseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
   const serviceRoleKey = env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
   // Tant que post-media est encore public, utiliser son URL publique. Après
-  // migration 0029, la clé serveur permet de produire une URL signée.
+  // migration 0030, la clé serveur permet de produire une URL signée.
   if (!serviceRoleKey) return publicPostImageUrl(path);
   if (!path || !supabaseUrl) return null;
 
