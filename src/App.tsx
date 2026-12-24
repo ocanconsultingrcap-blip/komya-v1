@@ -75,7 +75,7 @@ export default function App() {
 
   const clearResource = useCallback(() => {
     setResourceId(null); setStartOn(null);
-    if (window.location.pathname.startsWith('/resource/')) window.history.replaceState({}, '', '/');
+    if (window.location.pathname.startsWith('/resource/') || new URLSearchParams(window.location.search).has('resource')) window.history.replaceState({}, '', '/');
   }, []);
   const openResource = useCallback((id: string) => {
     setResourceId(id); setTab('resources');
