@@ -86,6 +86,24 @@ test('public interview preview escapes text, sets canonical metadata and signs i
   assert.equal(calls.signedImages, 1);
 });
 
+test('public interview preview falls back to the current public Storage URL without a server key', async () => {
+  const { response, calls } = await runPreview(
+    `/.netlify/functions/resource-preview?id=${UUID}&kind=post`,
+    () => [{
+      body: 'Interview publique.',
+      category: 'Interview',
+      author_name: 'Membre KOMYA',
+      network_name: null,
+      image_path: 'owner/post/cover.jpg',
+    }],
+    { SUPABASE_SERVICE_ROLE_KEY: null },
+  );
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /storage\/v1\/object\/public\/post-media\/owner\/post\/cover\.jpg/);
+  assert.equal(calls.signedImages, 0);
+});
+
 test('private or unavailable posts receive generic metadata and no signed image', async () => {
   const { response, calls } = await runPreview(
     `/.netlify/functions/resource-preview?id=${UUID}&kind=post`,
