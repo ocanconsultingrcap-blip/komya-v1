@@ -4,4 +4,3 @@ Disallow: /admin
 Disallow: /messages
 Disallow: /notifications
 Disallow: /profile
-Sitemap: https://komya.netlify.app/sitemap.xml
