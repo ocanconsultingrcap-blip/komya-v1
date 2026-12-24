@@ -133,8 +133,9 @@ function Thread({ conv, userId, onBack, onChanged, onRead }: { conv: Conv; userI
   );
 }
 
-export default function Messages({ userId, onRead }: { userId: string; onRead: () => void }) {
+export default function Messages({ userId, onRead, initialConversation, onClearInitialConversation }: { userId: string; onRead: () => void; initialConversation?: string | null; onClearInitialConversation?: () => void }) {
   const [convs, setConvs] = useState<Conv[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<Conv | null>(null);
   const [search, setSearch] = useState('');
   const [reason, setReason] = useState(INTRO_CTXS[0]);
@@ -143,15 +144,15 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
 
   const load = useCallback(async () => {
     const mine = await supabase.from('conversation_members').select('conversation_id').eq('user_id', userId);
-    if (mine.error) { setError(frError(mine.error)); return; }
+    if (mine.error) { setError(frError(mine.error)); setLoaded(true); return; }
     const ids = (mine.data ?? []).map(r => r.conversation_id as string);
-    if (ids.length === 0) { setConvs([]); return; }
+    if (ids.length === 0) { setConvs([]); setLoaded(true); return; }
     
     const [cs, others] = await Promise.all([
       supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
       supabase.from('conversation_members').select('conversation_id,user_id,profiles(display_name)').in('conversation_id', ids).neq('user_id', userId),
     ]);
-    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); return; }
+    if (cs.error || others.error) { setError(frError(cs.error ?? others.error, '')); setLoaded(true); return; }
     const meta = new Map((cs.data ?? []).map(c => [c.id as string, c]));
     setConvs((others.data ?? []).map(o => {
       const c = meta.get(o.conversation_id as string);
@@ -162,8 +163,15 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
         expiresAt: (c?.expires_at as string | null) ?? null, context: (c?.context as string | null) ?? null,
       };
     }));
+    setLoaded(true);
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!initialConversation || !loaded) return;
+    const target = convs.find(c => c.id === initialConversation);
+    if (target) setOpen(target);
+    else setError('Cette conversation est introuvable ou n’est plus accessible.');
+  }, [initialConversation, convs, loaded]);
 
   async function find() {
     const term = search.trim().replace(/[%_]/g, '');
@@ -185,7 +193,7 @@ export default function Messages({ userId, onRead }: { userId: string; onRead: (
     if (err) setError(frError(err)); else void load();
   }
 
-  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); onRead(); }} onChanged={() => void load()} onRead={onRead} />;
+  if (open) return <Thread conv={open} userId={userId} onBack={() => { setOpen(null); void load(); onRead(); onClearInitialConversation?.(); }} onChanged={() => void load()} onRead={onRead} />;
 
   const received = convs.filter(c => effective(c) === 'pending' && c.requesterId !== userId);
   const active = convs.filter(c => effective(c) === 'active');

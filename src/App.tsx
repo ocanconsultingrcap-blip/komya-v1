@@ -19,18 +19,37 @@ import InstallPrompt from './components/InstallPrompt';
 import Onboarding from './components/Onboarding';
 
 type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
+
+function resourceIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/resource\/([^/]+)\/?$/);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  }
+  return new URLSearchParams(window.location.search).get('resource');
+}
+
+function postIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/post\/([^/]+)\/?$/);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.get('interview') || params.get('post');
+}
 const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : 'home');
   const [roles, setRoles] = useState<string[]>([]);
   const [unread, setUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
+  const [resourceId, setResourceId] = useState<string | null>(() => resourceIdFromLocation());
   const [startOn, setStartOn] = useState<'provider' | null>(null);
   const [resourcesVisited, setResourcesVisited] = useState(false);
+  const [targetPostId, setTargetPostId] = useState<string | null>(() => postIdFromLocation());
+  const [targetConversationId, setTargetConversationId] = useState<string | null>(null);
   const uid = session?.user.id;
 
   useEffect(() => {
@@ -62,8 +81,32 @@ export default function App() {
     return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
   }, [uid, refreshUnread]);
 
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+  const clearResource = useCallback(() => {
+    setResourceId(null); setStartOn(null);
+    if (window.location.pathname.startsWith('/resource/') || new URLSearchParams(window.location.search).has('resource')) window.history.replaceState({}, '', '/');
+  }, []);
+  const openResource = useCallback((id: string) => {
+    setResourceId(id); setTab('resources');
+    window.history.pushState({}, '', `/resource/${encodeURIComponent(id)}`);
+  }, []);
+  const navigateNotification = useCallback((type: string, id: string) => {
+    if (type === 'post') { setTargetPostId(id); setTab('home'); return; }
+    if (type === 'resource') { openResource(id); return; }
+    if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }
+  }, [openResource]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const id = resourceIdFromLocation();
+      const postId = postIdFromLocation();
+      setResourceId(id);
+      setTargetPostId(postId);
+      if (id) setTab('resources');
+      else if (postId) setTab('home');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
@@ -95,7 +138,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => { setTargetPostId(null); if (window.location.pathname.startsWith('/post/') || new URLSearchParams(window.location.search).has('post') || new URLSearchParams(window.location.search).has('interview')) window.history.replaceState({}, '', '/'); }} onGo={(t) => setTab(t)} />
           </>
         )}
         {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
@@ -108,8 +151,8 @@ export default function App() {
         )}
         {tab === 'challenges' && <Challenges userId={uid} />}
         {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} />}
-        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} />}
+        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} initialConversation={targetConversationId} onClearInitialConversation={() => setTargetConversationId(null)} />}
+        {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} onNavigate={navigateNotification} />}
         {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
         {tab === 'legal' && <Legal />}
         {tab === 'profile' && (
