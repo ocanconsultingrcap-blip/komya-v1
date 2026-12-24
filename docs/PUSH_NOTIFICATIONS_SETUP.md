@@ -12,7 +12,7 @@ Générer les clés avec `node scripts/generate-vapid-keys.mjs`.
 
 Netlify — scope **Functions** :
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` (secret serveur, jamais exposé au navigateur)
+- `SUPABASE_SERVICE_ROLE_KEY` (secret serveur, requis uniquement lorsque le bucket `post-media` sera rendu privé par 0029 ; jamais exposé au navigateur)
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - `VAPID_PUBLIC_KEY`
@@ -34,7 +34,7 @@ Aucune clé ni aucun secret n'est versionné. La clé Service Role n'est utilis�
 - `komya_public_resource_preview` ne renvoie que le titre et le résumé d'une ressource publiée, non suspendue et non expirée.
 - `komya_public_post_preview` n'expose que les interviews publiques et les publications des réseaux publics.
 - Les autres publications et les réseaux privés reçoivent des métadonnées génériques.
-- Les aperçus de posts signent l'image côté Netlify pendant sept jours uniquement après autorisation de la RPC publique.
+- Les aperçus de posts utilisent une URL publique de `post-media` tant que le bucket reste public ; après la migration 0029, ils passent à une URL signée de sept jours côté Netlify, uniquement après autorisation de la RPC publique.
 - Les médias ouverts dans l'application sont demandés par URLs signées après vérification RLS.
 - Les ressources n'ont actuellement aucune image de couverture renseignée ; l'icône KOMYA sert d'image de repli.
 - `/sitemap.xml` est alimenté par la RPC publique.
