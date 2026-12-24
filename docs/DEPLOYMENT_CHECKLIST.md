@@ -3,7 +3,7 @@
 ## État vérifié
 
 - [x] Application React/TypeScript/Vite et Supabase opérationnelle.
-- [x] Netlify signale désormais `https://komya.netlify.app/` comme URL primaire du site (le nom du site est `komya-1`). L'ancienne URL `komya.netlify.app` n'est plus signalée comme URL primaire ; vérifier son éventuel statut d'alias avant toute communication publique.
+- [x] Netlify confirme `https://komya.netlify.app/` comme URL primaire du site.
 - [x] Production toujours publiée depuis la branche `app`, commit `eab4e25989add76b6d7b5d82f2d0f0ce6015f912`.
 - [x] Branche de consolidation : `feature/komya-background-push-no-deploy`.
 - [x] Vérification GitHub Actions de la branche de consolidation réussie : installation, `npm run build`, tests Web Push/métadonnées et contrôles syntaxiques.
