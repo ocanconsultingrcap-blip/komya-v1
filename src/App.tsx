@@ -95,7 +95,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <Onboarding userId={uid} resourcesVisited={resourcesVisited} go={(t) => setTab(t as Tab)} />
-            <Feed userId={uid} staff={staff} initialPost={targetPostId} onGo={(t) => setTab(t)} />
+            <Feed userId={uid} staff={staff} initialPost={targetPostId} onClearInitialPost={() => setTargetPostId(null)} onGo={(t) => setTab(t)} />
           </>
         )}
         {tab === 'network' && <Reseau userId={uid} onOpenResource={openResource} />}
