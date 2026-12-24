@@ -8,7 +8,7 @@ import type { Post } from './PostCard';
 
 const PAGE = 20;
 
-export default function Feed({ userId, staff = false, onGo }: { userId: string; staff?: boolean; onGo?: (tab: 'publier' | 'challenges' | 'resources') => void }) {
+export default function Feed({ userId, staff = false, onGo, initialPost }: { userId: string; staff?: boolean; onGo?: (tab: 'publier' | 'challenges' | 'resources') => void; initialPost?: string | null }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -25,7 +25,22 @@ export default function Feed({ userId, staff = false, onGo }: { userId: string; 
     setPosts(prev => (offset === 0 ? rows : [...prev, ...rows]));
     setMore(rows.length === PAGE);
   }, []);
-  useEffect(() => { void load(0); }, [load]);
+  useEffect(() => {
+    if (!initialPost) { void load(0); return; }
+    let active = true;
+    setLoading(true); setError('');
+    void supabase.from('posts')
+      .select('id,body,created_at,author_id,category,pinned,views,image_path,profiles!posts_author_id_fkey(display_name,avatar_url)')
+      .eq('id', initialPost).is('deleted_at', null).maybeSingle()
+      .then(({ data, error: err }) => {
+        if (!active) return;
+        setLoading(false); setMore(false);
+        if (err) setError(frError(err));
+        else if (!data) { setPosts([]); setError('Cette publication est introuvable ou n’est plus accessible.'); }
+        else setPosts([data as unknown as Post]);
+      });
+    return () => { active = false; };
+  }, [load, initialPost]);
 
   async function remove(id: string) {
     const msg = await callFn('delete-post', { post_id: id });
