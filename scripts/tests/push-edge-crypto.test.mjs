@@ -69,7 +69,7 @@ test('Edge Function Web Push AES-128-GCM payload decrypts to original JSON', asy
     receiverPublic,
     senderPublic,
   ]);
-  const ikm = hkdf(sharedSecret, salt, keyInfo, 32);
+  const ikm = hkdf(sharedSecret, authSecret, keyInfo, 32);
   const contentKey = hkdf(ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
   const nonce = hkdf(ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12);
   const decipher = createDecipheriv('aes-128-gcm', contentKey, nonce);
