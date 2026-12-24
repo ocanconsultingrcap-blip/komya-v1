@@ -103,11 +103,29 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
     const url = `${window.location.origin}/${route}/${encodeURIComponent(post.id)}`;
     const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url };
 
+    const copyLink = async () => {
+      if (!navigator.clipboard?.writeText) {
+        setError('Le partage natif est indisponible et le presse-papiers n’est pas accessible dans ce navigateur.');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {
+        setError('Impossible de copier le lien. Vérifie les autorisations du navigateur.');
+      }
+    };
+
     if (navigator.share) {
-      try { await navigator.share(shareData); } catch (err) { console.log('Partage annulé'); }
+      try {
+        await navigator.share(shareData);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        await copyLink();
+      }
     } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true); setTimeout(() => setCopied(false), 2000);
+      await copyLink();
     }
   }
 
