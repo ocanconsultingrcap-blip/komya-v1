@@ -134,7 +134,7 @@ function Thread({ conv, userId, onBack, onChanged, onRead }: { conv: Conv; userI
 }
 
 export default function Messages({ userId, onRead, initialConversation, onClearInitialConversation }: { userId: string; onRead: () => void; initialConversation?: string | null; onClearInitialConversation?: () => void }) {
-  const [convs, setConvs] = useState<Conv[]>([]);
+  const [convs, setConvs] = useState<Conv[]>([]);\n  const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<Conv | null>(null);
   const [search, setSearch] = useState('');
   const [reason, setReason] = useState(INTRO_CTXS[0]);
@@ -143,9 +143,9 @@ export default function Messages({ userId, onRead, initialConversation, onClearI
 
   const load = useCallback(async () => {
     const mine = await supabase.from('conversation_members').select('conversation_id').eq('user_id', userId);
-    if (mine.error) { setError(frError(mine.error)); return; }
+    if (mine.error) { setError(frError(mine.error)); setLoaded(true); return; }
     const ids = (mine.data ?? []).map(r => r.conversation_id as string);
-    if (ids.length === 0) { setConvs([]); return; }
+    if (ids.length === 0) { setConvs([]); setLoaded(true); return; }
     
     const [cs, others] = await Promise.all([
       supabase.from('conversations').select('id,status,requester_id,expires_at,context').in('id', ids),
@@ -163,7 +163,7 @@ export default function Messages({ userId, onRead, initialConversation, onClearI
       };
     }));
   }, [userId]);
-  useEffect(() => { void load(); }, [load]);\n  useEffect(() => {\n    if (!initialConversation || convs.length === 0) return;\n    const target = convs.find(c => c.id === initialConversation);\n    if (target) setOpen(target);\n    else setError('Cette conversation est introuvable ou n’est plus accessible.');\n  }, [initialConversation, convs]);
+  useEffect(() => { void load(); }, [load]);\n  useEffect(() => {\n    if (!initialConversation || !loaded) return;\n    const target = convs.find(c => c.id === initialConversation);\n    if (target) setOpen(target);\n    else setError('Cette conversation est introuvable ou n’est plus accessible.');\n  }, [initialConversation, convs, loaded]);
 
   async function find() {
     const term = search.trim().replace(/[%_]/g, '');
