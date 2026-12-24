@@ -19,16 +19,25 @@ import InstallPrompt from './components/InstallPrompt';
 import Onboarding from './components/Onboarding';
 
 type Tab = 'home' | 'network' | 'publier' | 'challenges' | 'resources' | 'messages' | 'notifications' | 'profile' | 'legal' | 'admin';
+
+function resourceIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/resource\/([^/]+)\/?$/);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  }
+  // Compatibilité avec les anciens liens de partage ?resource=...
+  return new URLSearchParams(window.location.search).get('resource');
+}
 const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : 'home');
   const [roles, setRoles] = useState<string[]>([]);
   const [unread, setUnread] = useState(0);
-  const [resourceId, setResourceId] = useState<string | null>(null);
+  const [resourceId, setResourceId] = useState<string | null>(() => resourceIdFromLocation());
   const [startOn, setStartOn] = useState<'provider' | null>(null);
   const [resourcesVisited, setResourcesVisited] = useState(false);
   const [targetPostId, setTargetPostId] = useState<string | null>(null);
@@ -64,13 +73,19 @@ export default function App() {
     return () => { void supabase.removeChannel(ch); void supabase.removeChannel(inbox); };
   }, [uid, refreshUnread]);
 
-  const clearResource = useCallback(() => { setResourceId(null); setStartOn(null); }, []);
-  const openResource = useCallback((id: string) => { setResourceId(id); setTab('resources'); }, []);
+  const clearResource = useCallback(() => {
+    setResourceId(null); setStartOn(null);
+    if (window.location.pathname.startsWith('/resource/')) window.history.replaceState({}, '', '/');
+  }, []);
+  const openResource = useCallback((id: string) => {
+    setResourceId(id); setTab('resources');
+    window.history.pushState({}, '', `/resource/${encodeURIComponent(id)}`);
+  }, []);
   const navigateNotification = useCallback((type: string, id: string) => {
     if (type === 'post') { setTargetPostId(id); setTab('home'); return; }
-    if (type === 'resource') { setResourceId(id); setTab('resources'); return; }
+    if (type === 'resource') { openResource(id); return; }
     if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }
-  }, []);
+  }, [openResource]);
 
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
