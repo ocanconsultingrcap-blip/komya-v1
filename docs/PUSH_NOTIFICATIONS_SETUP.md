@@ -27,7 +27,7 @@ Cette architecture ne nécessite pas d'ouvrir le site Netlify au public et n'uti
 ## Activation future — après autorisation
 
 1. Déployer `supabase/functions/push-dispatch/index.ts` comme Edge Function `push-dispatch` avec `verify_jwt=false`. Le handler vérifie lui-même `x-komya-push-secret` à chaque requête.
-2. Ajouter les secrets de fonction Supabase : `PUSH_DISPATCH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, et vérifier que `SUPABASE_URL` et `SUPABASE_ANON_KEY` sont disponibles dans l'environnement Edge.
+2. Ajouter les secrets de fonction Supabase : `PUSH_DISPATCH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Vérifier que `SUPABASE_URL` et une clé API publique sont disponibles dans l'environnement Edge.
 3. Générer les clés avec `node scripts/generate-vapid-keys.mjs`. La clé privée et le secret de dispatch ne doivent jamais être ajoutés à GitHub ni au navigateur.
 4. Créer dans Vault :
    - `komya_push_dispatch_url` = `https://vdymplwbjlmulakcjqyh.supabase.co/functions/v1/push-dispatch`
@@ -64,6 +64,6 @@ Les migrations de sécurité et de partage jusqu'à `0028` sont enregistrées da
 
 ## Limites de la préparation
 
-Les tests automatisés de la branche et la compilation de production passent sur GitHub Actions. Les tests réels sur navigateur/appareil et les aperçus WhatsApp, Facebook, Messenger, Telegram et LinkedIn exigent une version publiée autorisée.
+La compilation de production et les tests automatisés de la branche passent sur GitHub Actions. Les tests réels sur navigateur/appareil et les aperçus WhatsApp, Facebook, Messenger, Telegram et LinkedIn exigent une version publiée autorisée.
 
 Aucun déploiement Netlify (Deploy Preview inclus), aucune fusion, aucune migration Supabase et aucun changement des paramètres d'accès ne sont autorisés pendant cette phase.
