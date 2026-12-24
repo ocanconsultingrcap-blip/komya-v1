@@ -22,9 +22,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript and Vite production build
         run: npm run build
+      - name: Run metadata and Web Push tests
+        run: node --test scripts/tests/*.test.mjs
       - name: Check server and service-worker JavaScript syntax
         run: |
           node --check netlify/functions/push-dispatch.mjs
           node --check netlify/functions/resource-preview.mjs
           node --check netlify/functions/sitemap.mjs
           node --check public/sw.js
+          node --check scripts/tests/resource-preview.test.mjs
+          node --check scripts/tests/push-crypto.test.mjs
