@@ -36,12 +36,21 @@ async function fetchRow(table, id, select, filters, key, url) {
 
 async function loadPublishedResource(id) {
   const url = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
-  const resource = await fetchRow('resources', id, 'id,title,summary,expires_at',
-    { published: 'eq.true', suspended_at: 'is.null' }, serviceKey, url);
-  if (!resource) return null;
-  if (resource.expires_at && new Date(resource.expires_at).getTime() <= Date.now()) return null;
-  return resource;
+  const anonKey = env('VITE_SUPABASE_ANON_KEY') || env('SUPABASE_ANON_KEY');
+  if (!url || !anonKey) return null;
+  const response = await fetch(new URL('/rest/v1/rpc/komya_public_resource_preview', url), {
+    method: 'POST',
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ p_resource_id: id }),
+  });
+  if (!response.ok) throw new Error(`Supabase resource preview request failed: ${response.status}`);
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows[0] || null : null;
 }
 
 // Seules les interviews sont lisibles anonymement selon la politique RLS actuelle.

@@ -11,6 +11,111 @@ const PICTOS: Record<string, string> = {
   live: '🔴', system: '📢',
 };
 
+
+function decodeVapidKey(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+  const raw = atob(padded);
+  return Uint8Array.from(raw, char => char.charCodeAt(0));
+}
+
+function PushNotifications({ userId }: { userId: string }) {
+  const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
+  const [supported, setSupported] = useState<boolean | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    setSupported(canPush);
+    if (!canPush) return;
+    let active = true;
+    void navigator.serviceWorker.getRegistration()
+      .then(registration => registration?.pushManager.getSubscription())
+      .then(subscription => { if (active) setEnabled(Boolean(subscription)); })
+      .catch(() => { if (active) setEnabled(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function enable() {
+    setBusy(true);
+    setMessage('');
+    try {
+      if (!publicKey) throw new Error('La configuration des notifications en arrière-plan n’est pas encore terminée.');
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        throw new Error('Ce navigateur ne prend pas en charge les notifications en arrière-plan.');
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        throw new Error(permission === 'denied'
+          ? 'Les notifications sont bloquées dans les réglages du navigateur.'
+          : 'Autorise les notifications pour les activer.');
+      }
+      let registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) registration = await navigator.serviceWorker.register('/sw.js');
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidKey(publicKey) as BufferSource,
+      });
+      const json = subscription.toJSON();
+      if (!json.keys?.p256dh || !json.keys.auth) throw new Error('Le navigateur a fourni un abonnement incomplet.');
+      const { error: saveError } = await supabase.from('push_subscriptions').upsert({
+        user_id: userId,
+        endpoint: subscription.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+      }, { onConflict: 'endpoint' });
+      if (saveError) {
+        await subscription.unsubscribe();
+        throw saveError;
+      }
+      setEnabled(true);
+      setMessage('Notifications activées sur cet appareil.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : frError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disable() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        const { error: deleteError } = await supabase.from('push_subscriptions')
+          .delete().eq('user_id', userId).eq('endpoint', subscription.endpoint);
+        if (deleteError) throw deleteError;
+        await subscription.unsubscribe();
+      }
+      setEnabled(false);
+      setMessage('Notifications désactivées sur cet appareil.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : frError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <b>🔔 Notifications en arrière-plan</b>
+      <p><small>Reçois les alertes KOMYA même lorsque l’application n’est pas ouverte. L’autorisation est propre à cet appareil et à ce navigateur.</small></p>
+      {supported === false && <p><small>Ce navigateur ne prend pas en charge les notifications push.</small></p>}
+      {supported && !publicKey && <p><small>La configuration technique doit encore être finalisée avant l’activation.</small></p>}
+      {supported && publicKey && (
+        <button className={enabled ? 'secondary' : ''} disabled={busy} onClick={() => void (enabled ? disable() : enable())}>
+          {busy ? 'Patiente…' : enabled ? 'Désactiver sur cet appareil' : 'Activer les notifications'}
+        </button>
+      )}
+      {message && <p role="status"><small>{message}</small></p>}
+    </div>
+  );
+}
+
 export default function Notifications({ userId, onChange, onNavigate }: { userId: string; onChange: () => void; onNavigate: (type: string, id: string) => void }) {
   const [list, setList] = useState<N[]>([]);
   const [error, setError] = useState('');
@@ -38,6 +143,7 @@ export default function Notifications({ userId, onChange, onNavigate }: { userId
   return (
     <>
       <h2>Notifications</h2>
+      <PushNotifications userId={userId} />
       {error && <p className="error" role="alert">{error}</p>}
       {list.some(n => !n.read_at) && <button className="secondary" onClick={() => void markRead()}>Tout marquer comme lu</button>}
       {list.length === 0 && <p>Aucune notification.</p>}

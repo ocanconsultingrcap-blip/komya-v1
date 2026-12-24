@@ -36,20 +36,24 @@ function postIdFromLocation(): string | null {
   const params = new URLSearchParams(window.location.search);
   return params.get('interview') || params.get('post');
 }
+
+function conversationIdFromLocation(): string | null {
+  return new URLSearchParams(window.location.search).get('conversation');
+}
 const TABS: [Tab, string, string][] = [['home', '🏠', 'Accueil'], ['network', '👥', 'Réseau'], ['publier', '➕', 'Publier'], ['challenges', '🎯', 'Défis'], ['resources', '📚', 'Ressources']];
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState(false);
-  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : 'home');
+  const [tab, setTab] = useState<Tab>(() => resourceIdFromLocation() ? 'resources' : conversationIdFromLocation() ? 'messages' : 'home');
   const [roles, setRoles] = useState<string[]>([]);
   const [unread, setUnread] = useState(0);
   const [resourceId, setResourceId] = useState<string | null>(() => resourceIdFromLocation());
   const [startOn, setStartOn] = useState<'provider' | null>(null);
   const [resourcesVisited, setResourcesVisited] = useState(false);
   const [targetPostId, setTargetPostId] = useState<string | null>(() => postIdFromLocation());
-  const [targetConversationId, setTargetConversationId] = useState<string | null>(null);
+  const [targetConversationId, setTargetConversationId] = useState<string | null>(() => conversationIdFromLocation());
   const uid = session?.user.id;
 
   useEffect(() => {
@@ -90,23 +94,55 @@ export default function App() {
     window.history.pushState({}, '', `/resource/${encodeURIComponent(id)}`);
   }, []);
   const navigateNotification = useCallback((type: string, id: string) => {
-    if (type === 'post') { setTargetPostId(id); setTab('home'); return; }
-    if (type === 'resource') { openResource(id); return; }
-    if (type === 'conversation') { setTargetConversationId(id); setTab('messages'); return; }
+    if (type === 'post') {
+      setTargetConversationId(null);
+      setTargetPostId(id);
+      setTab('home');
+      window.history.pushState({}, '', `/post/${encodeURIComponent(id)}`);
+      return;
+    }
+    if (type === 'resource') {
+      setTargetPostId(null);
+      setTargetConversationId(null);
+      openResource(id);
+      return;
+    }
+    if (type === 'conversation') {
+      setTargetPostId(null);
+      setTargetConversationId(id);
+      setTab('messages');
+      window.history.pushState({}, '', `/?conversation=${encodeURIComponent(id)}`);
+      return;
+    }
   }, [openResource]);
 
   useEffect(() => {
     const handlePopState = () => {
       const id = resourceIdFromLocation();
       const postId = postIdFromLocation();
+      const conversationId = conversationIdFromLocation();
       setResourceId(id);
       setTargetPostId(postId);
+      setTargetConversationId(conversationId);
       if (id) setTab('resources');
-      else if (postId) setTab('home');
+      else if (conversationId) setTab('messages');
+      else setTab('home');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const handlePushNavigation = (event: MessageEvent) => {
+      const data = event.data as { type?: string; entityType?: string; entityId?: string } | null;
+      if (data?.type === 'KOMYA_PUSH_NAVIGATE' && data.entityType && data.entityId) {
+        navigateNotification(data.entityType, data.entityId);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handlePushNavigation);
+    return () => navigator.serviceWorker.removeEventListener('message', handlePushNavigation);
+  }, [navigateNotification]);
 
   useEffect(() => { if (tab === 'resources') setResourcesVisited(true); }, [tab]);
 
@@ -151,7 +187,10 @@ export default function App() {
         )}
         {tab === 'challenges' && <Challenges userId={uid} />}
         {tab === 'resources' && <div><Resources userId={uid} initialResource={resourceId} startOn={startOn} onClearInitial={clearResource} /></div>}
-        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} initialConversation={targetConversationId} onClearInitialConversation={() => setTargetConversationId(null)} />}
+        {tab === 'messages' && <Messages userId={uid} onRead={() => void refreshUnread()} initialConversation={targetConversationId} onClearInitialConversation={() => {
+          setTargetConversationId(null);
+          if (new URLSearchParams(window.location.search).has('conversation')) window.history.replaceState({}, '', '/');
+        }} />}
         {tab === 'notifications' && <Notifications userId={uid} onChange={() => void refreshUnread()} onNavigate={navigateNotification} />}
         {tab === 'admin' && staff && <Admin isAdmin={roles.includes('admin')} />}
         {tab === 'legal' && <Legal />}
