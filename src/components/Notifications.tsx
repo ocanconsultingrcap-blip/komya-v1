@@ -29,6 +29,12 @@ export default function Notifications({ userId, onChange, onNavigate }: { userId
     if (err) setError(frError(err)); else { void load(); onChange(); }
   }
 
+  async function openNotification(n: N) {
+    if (!n.entity_type || !n.entity_id) { setError('Cette notification ne contient pas de destination.'); return; }
+    if (!n.read_at) await markRead(n.id);
+    onNavigate(n.entity_type, n.entity_id);
+  }
+
   return (
     <>
       <h2>Notifications</h2>
