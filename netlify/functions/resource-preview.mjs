@@ -1,5 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
-
 const SITE_NAME = 'KOMYA - Le réseau des entrepreneurs qui avancent.';
 const DEFAULT_DESCRIPTION = 'Connecter · Partager · Développer';
 const DEFAULT_IMAGE = 'https://komya.netlify.app/icons/icon-512.png';
@@ -27,14 +25,22 @@ async function signedPostImageUrl(path) {
   const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
   if (!path || !supabaseUrl || !serviceRoleKey) return null;
 
-  const client = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const endpoint = new URL(`/storage/v1/object/sign/post-media/${encodedPath}`, supabaseUrl);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ expiresIn: 7 * 24 * 60 * 60 }),
   });
-  const { data, error } = await client.storage
-    .from('post-media')
-    .createSignedUrl(path, 7 * 24 * 60 * 60);
-  if (error) throw new Error('Unable to sign public post preview image: ' + error.message);
-  return data?.signedUrl || null;
+  if (!response.ok) throw new Error(`Unable to sign public post preview image: ${response.status}`);
+  const result = await response.json();
+  const signedPath = result.signedURL || result.signedUrl;
+  return signedPath ? new URL(signedPath, supabaseUrl).toString() : null;
 }
 
 async function fetchRow(table, id, select, filters, key, url) {
