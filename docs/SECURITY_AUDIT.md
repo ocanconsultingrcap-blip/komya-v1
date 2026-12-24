@@ -9,8 +9,9 @@ Il s'agit d'une revue technique de préparation, pas d'un test d'intrusion exter
 ## Résumé des contrôles Supabase
 
 - Aucune alerte critique n'a été retournée par le contrôle de sécurité consulté.
-- 68 fonctions `SECURITY DEFINER` sont signalées comme exécutables par `authenticated`.
-- 5 fonctions `SECURITY DEFINER` sont signalées comme exécutables par `anon`.
+- 89 fonctions `SECURITY DEFINER` existent dans le schéma `public` : les 89 ont une valeur `search_path` explicite (aucune n'est sans réglage).
+- 68 fonctions sont exécutables par `authenticated`; cinq sont exécutables par `anon`.
+- Toutes les tables du schéma `public` ont RLS activé.
 - La protection Auth contre les mots de passe compromis est désactivée.
 - Les droits CREATE sur le schéma `public` sont refusés à `anon` et `authenticated`; l'accès USAGE reste accordé.
 - Les alertes de performance et de santé ne sont pas un substitut à cet audit des autorisations.
