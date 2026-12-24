@@ -66,6 +66,16 @@ export default function ResourceDetail({ id, userId, onBack, onProvider }: { id:
     const { data, error: err } = await supabase.storage.from('resource-files').createSignedUrl(content.file_path, 120);
     if (err || !data) setError(frError(err, 'Fichier indisponible.')); else window.open(data.signedUrl, '_blank', 'noopener');
   }
+  async function shareResource() {
+    const url = window.location.origin + '/resource/' + encodeURIComponent(id);
+    if (navigator.share) {
+      try { await navigator.share({ title: r?.title ?? 'Ressource KOMYA', text: r?.summary ?? 'Découvre cette ressource sur KOMYA.', url }); return; }
+      catch (err) { if (err instanceof DOMException && err.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); setMsg('Lien de la ressource copié !'); }
+    catch { setMsg(url); }
+  }
+
   async function review(e: FormEvent) {
     e.preventDefault();
     const { error: err } = await supabase.from('resource_reviews').insert({ resource_id: id, author_id: userId, rating, comment: comment.trim() || null });
@@ -81,6 +91,7 @@ export default function ResourceDetail({ id, userId, onBack, onProvider }: { id:
         <h2>{r.title}</h2>
         <p><small className="cat">{r.kind}</small>{r.category && <small className="cat">{r.category}</small>}<small className="cat">Gratuit</small>{r.expires_at && <Countdown until={r.expires_at} />}</p>
         {r.summary && <p>{r.summary}</p>}
+        <button className="secondary" onClick={() => void shareResource()}>🔗 Partager cette ressource</button>
         <p><small>{stars(stat?.avg_rating)}{stat?.review_count ? ` (${stat.review_count} avis)` : ''} · {stat?.access_count ?? 0} accès</small></p>
         <p><small>Livraison : {r.delivery_mode}{r.duration ? ` · Durée : ${r.duration}` : ''}{r.sessions ? ` · Séances : ${r.sessions}` : ''}</small></p>
         {r.access_conditions && <p><small>Conditions d’accès : {r.access_conditions}</small></p>}
