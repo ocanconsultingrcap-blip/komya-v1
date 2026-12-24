@@ -1,6 +1,5 @@
 const SITE_NAME = 'KOMYA - Le réseau des entrepreneurs qui avancent.';
 const DEFAULT_DESCRIPTION = 'Connecter · Partager · Développer';
-const DEFAULT_IMAGE = 'https://komya.netlify.app/icons/icon-512.png';
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, (char) => ({
@@ -105,6 +104,7 @@ async function loadPublicPost(id, networkPost = false) {
 
 export default async (request) => {
   const url = new URL(request.url);
+  const defaultImage = new URL('/icons/icon-512.png', url.origin).toString();
   const id = url.searchParams.get('id') || '';
   const kind = url.searchParams.get('kind') || 'resource';
   const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
@@ -135,9 +135,9 @@ export default async (request) => {
   const description = isPost
     ? (item?.body?.trim() ? item.body.trim().replace(/\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
     : (item?.summary?.trim() ? item.summary.trim().slice(0, 220) : DEFAULT_DESCRIPTION);
-  let imageUrl = DEFAULT_IMAGE;
+  let imageUrl = defaultImage;
   if (isPost && item?.image_path) {
-    try { imageUrl = await signedPostImageUrl(item.image_path) || DEFAULT_IMAGE; }
+    try { imageUrl = await signedPostImageUrl(item.image_path) || defaultImage; }
     catch (error) { console.error('Public post image signing failed:', error); }
   }
   const canonicalUrl = validId
