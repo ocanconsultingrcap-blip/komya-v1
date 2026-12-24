@@ -1,5 +1,11 @@
 const encoder = new TextEncoder();
 
+function asBufferSource(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.length);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 function b64url(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
@@ -28,13 +34,13 @@ async function hkdf(
   salt: Uint8Array,
   info: Uint8Array,
   length: number,
-): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+): Promise<ArrayBuffer> {
+  const key = await crypto.subtle.importKey("raw", asBufferSource(ikm), "HKDF", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({
     name: "HKDF",
     hash: "SHA-256",
-    salt,
-    info,
+    salt: asBufferSource(salt),
+    info: asBufferSource(info),
   }, key, length * 8);
   return new Uint8Array(bits);
 }
@@ -73,7 +79,7 @@ export async function createVapidToken(
   const signature = await crypto.subtle.sign({
     name: "ECDSA",
     hash: "SHA-256",
-  }, signingKey, encoder.encode(unsigned));
+  }, signingKey, asBufferSource(encoder.encode(unsigned)));
   return `${unsigned}.${b64url(new Uint8Array(signature))}`;
 }
 
@@ -86,7 +92,7 @@ export async function encryptPush(
   if (userPublic.length !== 65 || userPublic[0] !== 4 || authSecret.length < 16) {
     throw new Error("Invalid push subscription keys");
   }
-  const userKey = await crypto.subtle.importKey("raw", userPublic, {
+  const userKey = await crypto.subtle.importKey("raw", asBufferSource(userPublic), {
     name: "ECDH",
     namedCurve: "P-256",
   }, false, []);
@@ -112,12 +118,12 @@ export async function encryptPush(
   const json = encoder.encode(JSON.stringify(payload));
   if (json.length > 3800) throw new Error("Push payload is too large");
   const plaintext = concat(json, new Uint8Array([2]));
-  const aesKey = await crypto.subtle.importKey("raw", contentKey, "AES-GCM", false, ["encrypt"]);
+  const aesKey = await crypto.subtle.importKey("raw", asBufferSource(contentKey), "AES-GCM", false, ["encrypt"]);
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt({
     name: "AES-GCM",
-    iv: nonce,
+    iv: asBufferSource(nonce),
     tagLength: 128,
-  }, aesKey, plaintext));
+  }, aesKey, asBufferSource(plaintext)));
   const recordSize = new Uint8Array([0, 0, 16, 0]);
-  return concat(salt, recordSize, new Uint8Array([serverPublic.length]), serverPublic, ciphertext);
+  return asBufferSource(concat(salt, recordSize, new Uint8Array([serverPublic.length]), serverPublic, ciphertext));
 }
