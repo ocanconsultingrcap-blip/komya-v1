@@ -108,6 +108,24 @@ test('public interview preview falls back to the current public Storage URL with
   assert.equal(calls.signedImages, 0);
 });
 
+
+test('author-opted-in regular posts receive public share metadata', async () => {
+  const { response } = await runPreview(
+    `/.netlify/functions/resource-preview?id=${UUID}&kind=post`,
+    () => [{
+      body: 'Une publication que son auteur a choisi de partager publiquement.',
+      category: 'Conseils et pratiques',
+      author_name: 'Membre KOMYA',
+      network_name: null,
+      image_path: null,
+    }],
+  );
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /<title>Conseils et pratiques \| KOMYA<\/title>/);
+  assert.match(html, /content="Une publication que son auteur a choisi de partager publiquement\."/);
+});
+
 test('private or unavailable posts receive generic metadata and no signed image', async () => {
   const { response, calls } = await runPreview(
     `/.netlify/functions/resource-preview?id=${UUID}&kind=post`,

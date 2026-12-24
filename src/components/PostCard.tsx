@@ -6,7 +6,7 @@ import ReportButton from './ReportButton';
 import Attachments from './Attachments';
 import Avatar from './Avatar';
 
-export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; network_id?: string | null; image_path?: string | null; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
+export type Post = { id: string; category?: string; body: string; created_at: string; author_id: string; network_id?: string | null; image_path?: string | null; share_public?: boolean; pinned?: boolean; profiles: { display_name: string; avatar_url?: string | null } | null };
 type Comment = { id: string; body: string; created_at: string; author_id: string; parent_id: string | null; profiles: { display_name: string } | null };
 type Reaction = { user_id: string; reaction: string };
 
@@ -31,6 +31,7 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
   const [pinned, setPinned] = useState(!!post.pinned);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [sharePublic, setSharePublic] = useState(!!post.share_public);
 
   useEffect(() => {
     if (initialCommentId) void loadComments();
@@ -78,12 +79,30 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
     setShowReactions(false);
   }
 
+  async function setPublicPreview(enabled: boolean): Promise<boolean> {
+    setError('');
+    const { data, error: err } = await supabase.rpc('komya_set_post_share_public', {
+      p_post_id: post.id,
+      p_enabled: enabled,
+    });
+    if (err) { setError(frError(err)); return false; }
+    if (data !== true) { setError('Seul l’auteur peut modifier l’aperçu public de cette publication.'); return false; }
+    setSharePublic(enabled);
+    return true;
+  }
+
   async function share() {
     const isInterview = post.category === 'Interview';
+    if (!post.network_id && !isInterview && post.author_id === userId && !sharePublic) {
+      const confirmed = window.confirm(
+        'Activer l’aperçu public ? Les 220 premiers caractères et la première image de cette publication pourront apparaître dans les aperçus de son lien (WhatsApp, Facebook, LinkedIn…).'
+      );
+      if (confirmed && !(await setPublicPreview(true))) return;
+    }
     const route = post.network_id ? 'network-post' : 'post';
     const url = `${window.location.origin}/${route}/${encodeURIComponent(post.id)}`;
-    const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url: url };
-    
+    const shareData = { title: isInterview ? `Interview de ${post.profiles?.display_name ?? 'un entrepreneur'}` : 'Publication KOMYA', text: post.body.substring(0, 100) + (post.body.length > 100 ? '...' : ''), url };
+
     if (navigator.share) {
       try { await navigator.share(shareData); } catch (err) { console.log('Partage annulé'); }
     } else {
@@ -163,6 +182,9 @@ export default function PostCard({ post, userId, onDelete, canModerate = false, 
         </div>
         <button className="secondary" onClick={() => (comments ? setComments(null) : void loadComments())}>💬 Commenter</button>
         <button className="secondary" onClick={() => void share()}>{copied ? '✅ Copié !' : '🔗 Partager'}</button>
+        {post.author_id === userId && !post.network_id && post.category !== 'Interview' && sharePublic && (
+          <button className="secondary" onClick={() => void setPublicPreview(false)}>Désactiver l’aperçu public</button>
+        )}
         {canModerate && <button className="secondary" onClick={() => void togglePin()}>{pinned ? 'Désépingler' : '📌 Épingler'}</button>}
         {(post.author_id === userId || canModerate)
           ? <button className="secondary" onClick={() => onDelete(post.id)}>Supprimer</button>

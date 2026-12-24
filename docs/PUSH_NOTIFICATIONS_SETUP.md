@@ -38,6 +38,10 @@ Les variables Netlify doivent être ajoutées puis prises en compte par une publ
 - Les ressources n'ont actuellement pas d'image de couverture ; l'icône KOMYA sert d'image de repli.
 - `/sitemap.xml` est alimenté par la RPC publique.
 
+## Migration de partage public des publications
+
+- **0030 — préparée dans GitHub, non appliquée en production** : ajoute le choix de rendre une publication ordinaire partageable publiquement, une RPC limitée à son auteur et l'ajout de ces publications au sitemap. Les interviews restent publiques et les réseaux privés ne sont jamais rendus publics par cette option.
+
 ## Migrations Storage 0027–0029
 
 - **0027 — appliquée en production** : retrait des anciennes politiques permissives de `resource-files`, suppression des lectures générales sur les buckets privés vides `offer-media` et `resource-media`, suppression de l'ancien droit d'insertion non conditionné par `komya_active()` sur `post-media`.
