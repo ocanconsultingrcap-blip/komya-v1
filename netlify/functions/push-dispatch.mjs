@@ -150,7 +150,14 @@ async function removeExpiredSubscription(baseUrl, serviceKey, id) {
 
 async function sendOne(subscription, payload, publicKey, privateKey) {
   const endpoint = new URL(subscription.endpoint);
-  if (endpoint.protocol !== 'https:') throw new Error('Invalid push endpoint');
+  const host = endpoint.hostname.toLowerCase();
+  const allowedHost = host === 'fcm.googleapis.com'
+    || host === 'updates.push.services.mozilla.com'
+    || host === 'push.services.mozilla.com'
+    || host.endsWith('.push.services.mozilla.com')
+    || host === 'web.push.apple.com'
+    || host.endsWith('.notify.windows.com');
+  if (endpoint.protocol !== 'https:' || !allowedHost) throw new Error('Untrusted push endpoint');
   const token = await createVapidToken(subscription.endpoint, publicKey, privateKey);
   const body = await encryptPush(subscription, payload);
   const response = await fetch(subscription.endpoint, {
