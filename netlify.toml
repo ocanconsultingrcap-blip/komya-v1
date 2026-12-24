@@ -22,7 +22,12 @@
 
 [[redirects]]
   from = "/resource/*"
-  to = "/.netlify/functions/resource-preview?id=:splat"
+  to = "/.netlify/functions/resource-preview?id=:splat&kind=resource"
+  status = 200
+
+[[redirects]]
+  from = "/post/*"
+  to = "/.netlify/functions/resource-preview?id=:splat&kind=post"
   status = 200
 
 [[redirects]]
