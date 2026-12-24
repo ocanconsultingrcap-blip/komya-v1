@@ -8,7 +8,7 @@ function escapeXml(value) {
   })[char]);
 }
 
-export default async () => {
+export default async (request) => {
   const baseUrl = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
   const anonKey = env('VITE_SUPABASE_ANON_KEY') || env('SUPABASE_ANON_KEY');
   if (!baseUrl || !anonKey) {
@@ -30,7 +30,7 @@ export default async () => {
     });
     if (!response.ok) throw new Error(`Sitemap RPC failed: ${response.status}`);
     const rows = await response.json();
-    const origin = 'https://komya.netlify.app';
+    const origin = new URL(request.url).origin;
     const urls = (Array.isArray(rows) ? rows : []).map(row => {
       const loc = new URL(row.path, origin).toString();
       const lastmod = row.lastmod ? new Date(row.lastmod).toISOString() : null;
