@@ -12,46 +12,58 @@ function setMeta(html, attribute, key, value) {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`<meta\\s+${attribute}="${escapedKey}"\\s+content="[^"]*"\\s*\\/?>(?:\\s*)`, 'i');
   const tag = `<meta ${attribute}="${key}" content="${escapeHtml(value)}" />`;
-  return pattern.test(html) ? html.replace(pattern, tag) : html.replace('</head>', `  ${tag}\n  </head>`);
+  return pattern.test(html) ? html.replace(pattern, tag) : html.replace('</head>', `  ${tag}\\n  </head>`);
+}
+
+function env(name) {
+  try { return Netlify.env.get(name) || ''; } catch { return ''; }
+}
+
+async function fetchRow(table, id, select, filters, key, url) {
+  if (!url || !key) return null;
+  const endpoint = new URL(`/rest/v1/${table}`, url);
+  endpoint.searchParams.set('select', select);
+  endpoint.searchParams.set('id', `eq.${id}`);
+  endpoint.searchParams.set('limit', '1');
+  for (const [name, value] of Object.entries(filters)) endpoint.searchParams.set(name, value);
+  const response = await fetch(endpoint, {
+    headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`Supabase ${table} metadata request failed: ${response.status}`);
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows[0] || null : null;
 }
 
 async function loadPublishedResource(id) {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) return null;
-
-  const endpoint = new URL('/rest/v1/resources', supabaseUrl);
-  endpoint.searchParams.set('select', 'id,title,summary,expires_at');
-  endpoint.searchParams.set('id', `eq.${id}`);
-  endpoint.searchParams.set('published', 'eq.true');
-  endpoint.searchParams.set('suspended_at', 'is.null');
-  endpoint.searchParams.set('limit', '1');
-
-  const response = await fetch(endpoint, {
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      Accept: 'application/json',
-    },
-  });
-  if (!response.ok) throw new Error(`Supabase metadata request failed: ${response.status}`);
-  const rows = await response.json();
-  const resource = Array.isArray(rows) ? rows[0] : null;
+  const url = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
+  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const resource = await fetchRow('resources', id, 'id,title,summary,expires_at',
+    { published: 'eq.true', suspended_at: 'is.null' }, serviceKey, url);
   if (!resource) return null;
   if (resource.expires_at && new Date(resource.expires_at).getTime() <= Date.now()) return null;
   return resource;
 }
 
+// Seules les interviews sont lisibles anonymement selon la politique RLS actuelle.
+// Les autres publications restent privées et ne livrent aucune métadonnée au crawler.
+async function loadPublicInterview(id) {
+  const url = env('VITE_SUPABASE_URL') || env('SUPABASE_URL');
+  const anonKey = env('VITE_SUPABASE_ANON_KEY') || env('SUPABASE_ANON_KEY');
+  const post = await fetchRow('posts', id, 'id,body,category,deleted_at',
+    { category: 'eq.Interview', deleted_at: 'is.null' }, anonKey, url);
+  if (!post || post.category !== 'Interview' || post.deleted_at) return null;
+  return post;
+}
+
 export default async (request) => {
   const url = new URL(request.url);
   const id = url.searchParams.get('id') || '';
+  const kind = url.searchParams.get('kind') || 'resource';
   const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
   let htmlResponse;
   try {
-    htmlResponse = await fetch(new URL('/index.html', url.origin), {
-      headers: { Accept: 'text/html' },
-    });
+    htmlResponse = await fetch(new URL('/index.html', url.origin), { headers: { Accept: 'text/html' } });
     if (!htmlResponse.ok) throw new Error('Application HTML unavailable');
   } catch {
     return new Response('KOMYA est temporairement indisponible.', {
@@ -61,40 +73,42 @@ export default async (request) => {
   }
 
   let html = await htmlResponse.text();
-  let resource = null;
+  let item = null;
   if (validId) {
-    try { resource = await loadPublishedResource(id); }
-    catch (error) { console.error('Resource preview metadata error:', error); }
+    try {
+      item = kind === 'post' ? await loadPublicInterview(id) : await loadPublishedResource(id);
+    } catch (error) { console.error('Share preview metadata error:', error); }
   }
 
-  const title = resource?.title
-    ? `${resource.title} | KOMYA`
-    : SITE_NAME;
-  const description = resource?.summary?.trim()
-    ? resource.summary.trim().slice(0, 220)
-    : DEFAULT_DESCRIPTION;
-  const canonicalUrl = resource
-    ? `${url.origin}/resource/${encodeURIComponent(id)}`
+  const isPost = kind === 'post';
+  const title = isPost
+    ? (item ? 'Interview KOMYA' : SITE_NAME)
+    : (item?.title ? `${item.title} | KOMYA` : SITE_NAME);
+  const description = isPost
+    ? (item?.body?.trim() ? item.body.trim().replace(/\\s+/g, ' ').slice(0, 220) : DEFAULT_DESCRIPTION)
+    : (item?.summary?.trim() ? item.summary.trim().slice(0, 220) : DEFAULT_DESCRIPTION);
+  const canonicalUrl = validId
+    ? `${url.origin}/${isPost ? 'post' : 'resource'}/${encodeURIComponent(id)}`
     : url.origin + '/';
 
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(/<title>[\\s\\S]*?<\\/title>/i, `<title>${escapeHtml(title)}</title>`);
   html = setMeta(html, 'name', 'description', description);
   html = setMeta(html, 'property', 'og:title', title);
   html = setMeta(html, 'property', 'og:description', description);
   html = setMeta(html, 'property', 'og:image', DEFAULT_IMAGE);
   html = setMeta(html, 'property', 'og:url', canonicalUrl);
-  html = setMeta(html, 'property', 'og:type', 'website');
+  html = setMeta(html, 'property', 'og:type', 'article');
   html = setMeta(html, 'name', 'twitter:card', 'summary_large_image');
   html = setMeta(html, 'name', 'twitter:title', title);
   html = setMeta(html, 'name', 'twitter:description', description);
   html = setMeta(html, 'name', 'twitter:image', DEFAULT_IMAGE);
-  html = html.replace('</head>', `  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />\n  </head>`);
+  html = html.replace('</head>', `  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />\\n  </head>`);
 
   return new Response(html, {
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': resource ? 'public, max-age=300, s-maxage=300' : 'no-cache',
+      'Cache-Control': item ? 'public, max-age=300, s-maxage=300' : 'no-cache',
       'X-Content-Type-Options': 'nosniff',
     },
   });
