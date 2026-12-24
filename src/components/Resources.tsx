@@ -98,7 +98,7 @@ export default function Resources({ userId, initialResource, startOn, onClearIni
 
       <h4>Tout le catalogue</h4>
       {shown.length === 0 && <p>Aucune ressource dans cette catégorie pour le moment.</p>}
-      {shown.filter(r => !favs.includes(r.id)).map(r => <ResourceCard key={r.id} r={r} fav={false} onFav={() => void toggleFav(r.id)} onOpen={() => setOpen(r.id)} onShare={() => void shareExternal(r)} KIND_LABEL={KIND_LABEL} KIND_ICON={KIND_ICON} />)}
+      {shown.filter(r => !favs.includes(r.id)).map(r => <ResourceCard key={r.id} r={r} fav={false} onFav={() => void toggleFav(r.id)} onOpen={() => { setOpen(r.id); window.history.pushState({}, '', '/resource/' + encodeURIComponent(r.id)); }} onShare={() => void shareExternal(r)} onCopy={() => void copyResourceLink(r)} KIND_LABEL={KIND_LABEL} KIND_ICON={KIND_ICON} />)}
     </>
   );
 }
