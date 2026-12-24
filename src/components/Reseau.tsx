@@ -10,6 +10,7 @@ type Member = { id: string; display_name: string; country: string | null; city: 
 
 export default function Reseau({ userId, onOpenResource, initialNetworkId = null, initialProfileId = null, onClearDeepLink }: { userId: string; onOpenResource: (id: string) => void; initialNetworkId?: string | null; initialProfileId?: string | null; onClearDeepLink?: () => void }) {
   const [view, setView] = useState<'members' | 'networks'>('members');
+  useEffect(() => { if (initialNetworkId) setView('networks'); }, [initialNetworkId]);
   const [q, setQ] = useState('');
   const [sector, setSector] = useState('');
   const [country, setCountry] = useState('');
