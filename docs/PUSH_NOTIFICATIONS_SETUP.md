@@ -38,7 +38,7 @@ La clé publique VAPID doit être identique dans `VAPID_PUBLIC_KEY` et `VITE_VAP
 
 ## Migration Supabase
 
-Les migrations 0014 à 0019 créent les abonnements, les RPC d'aperçu des ressources et publications, les deep links de commentaires, le sitemap public, les RPC de distribution Push et le trigger d'envoi. Elles ont été appliquées au projet Supabase KOMYA.
+Les migrations 0014 à 0020 créent les abonnements, les RPC d'aperçu, les deep links de commentaires, le sitemap public, les RPC de distribution Push et les garde-fous de visibilité. Elles ont été appliquées au projet Supabase KOMYA.
 
 Après avoir configuré les variables Netlify et déployé la fonction `push-dispatch` lors du déploiement autorisé, enregistrer les deux secrets dans Supabase Vault, en utilisant exactement le même `PUSH_DISPATCH_SECRET` que dans Netlify :
 
@@ -62,12 +62,13 @@ Le trigger ne lance aucun appel si ces deux secrets ne sont pas présents. La fo
 - HTTPS est requis.
 - Android/Chrome prend en charge les notifications Web Push. Sur iPhone/iPad, Web Push est pris en charge sur les versions récentes d'iOS/iPadOS pour les applications ajoutées à l'écran d'accueil.
 - L'activation doit être faite séparément sur chaque appareil et navigateur.
+- L'abonnement est lié au compte KOMYA connecté : si le navigateur conserve un abonnement créé sous un autre compte, l'application le détache avant d'enregistrer le nouvel abonnement.
 - Les notifications internes dans KOMYA continuent de fonctionner même si les notifications système sont désactivées.
 
 ## Aperçus sociaux et sitemap
 
 - `komya_public_resource_preview` renvoie uniquement le titre et le résumé des ressources publiques.
-- `komya_public_post_preview` renvoie le texte et les métadonnées minimales des publications globales et des publications de réseaux publics. Les réseaux privés ne sont pas exposés.
+- `komya_public_post_preview` renvoie le texte et les métadonnées minimales des interviews publiées hors réseau et des publications de réseaux publics. Les autres publications globales et les réseaux privés ne sont pas exposés, afin de respecter leur visibilité.
 - `komya_public_sitemap` alimente `/sitemap.xml` avec les ressources et publications publiables.
 - Les routes `/post/:id`, `/network-post/:id` et `/resource/:id` sont réécrites vers le rendu serveur des aperçus Open Graph et Twitter.
 
@@ -77,4 +78,4 @@ Le RPC `komya_public_resource_preview` ne renvoie que le titre et le résumé de
 
 ## État du déploiement
 
-Aucun déploiement Netlify n'a été lancé pour ces changements. Les migrations Supabase sont appliquées. Les variables VAPID n'ont pas encore pu être enregistrées dans Netlify (l'API de gestion a refusé la modification) et les secrets Vault ne sont volontairement pas créés avant le déploiement de la fonction. Les notifications Push restent donc préparées, mais non activées.
+Aucun déploiement Netlify n'a été lancé pour ces changements. Les migrations Supabase sont appliquées. Les variables VAPID ne sont pas enregistrées dans Netlify et les secrets Vault ne sont volontairement pas créés avant le déploiement de la fonction. La table `push_subscriptions` ne contient actuellement aucun abonnement. Les notifications Push restent donc préparées, mais non activées.
